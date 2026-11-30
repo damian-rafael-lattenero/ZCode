@@ -657,6 +657,42 @@ describe("PermissionService mode policy", () => {
     });
   });
 
+  it("denies plan tools from a subagent session without asking", () => {
+    const service = new PermissionService();
+
+    const exitDecision = service.checkPermission(
+      {
+        input: { plan: "Implement the approved steps." },
+        mode: "plan",
+        riskLevel: "low",
+        toolName: "ExitPlanMode",
+        subagentSession: true,
+      },
+      planModeTransitionCapability,
+    );
+    expect(exitDecision).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "tool.plan.subagent",
+    });
+
+    const enterDecision = service.checkPermission(
+      {
+        input: {},
+        mode: "plan",
+        riskLevel: "low",
+        toolName: "EnterPlanMode",
+        subagentSession: true,
+      },
+      planModeTransitionCapability,
+    );
+    expect(enterDecision).toMatchObject({
+      allowed: false,
+      decision: "deny",
+      ruleId: "tool.plan.subagent",
+    });
+  });
+
   it("allows EnterPlanMode without approval", () => {
     const service = new PermissionService();
 

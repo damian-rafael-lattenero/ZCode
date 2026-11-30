@@ -121,6 +121,7 @@ function checkStaticToolPermission(
       mode: input.mode,
       planEnabled: deps.sessionModePort?.isPlanEnabled?.(),
       prePlanMode: deps.sessionModePort?.getPrePlanMode(),
+      subagentSession: deps.runtimeScope === "subagent",
       // 草稿预批与实际工具输入共用已准备的 cwd，不能在合并 Guarded 时漏传。
       workingDirectory: context.workingDirectory,
     },

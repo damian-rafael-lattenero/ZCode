@@ -48,6 +48,8 @@ export interface PermissionContext {
   mode: CollaborationMode;
   planEnabled?: boolean;
   prePlanMode?: Exclude<CollaborationMode, "plan">;
+  /** This runtime is an Agent-tool child (executor runtimeScope "subagent"): plan tools are denied outright. */
+  subagentSession?: boolean;
   /**
    * 会话工作目录。判定相对路径的落点用（目前只有 workflow 草稿免确认这一条），
    * 可选：拿不到工作目录的调用方照常按其余规则判定，不会因此少一层确认。

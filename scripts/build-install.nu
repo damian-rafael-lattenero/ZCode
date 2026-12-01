@@ -214,7 +214,7 @@ def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing
         announce-loud $"❌ <b>FORK ZCODE DEPLOY FAILED</b> — version ($version) installed but the app did not launch; open it by hand"
         fail "[fork]" "the new build is installed but no live process from /Applications/ZCode.app appeared in 30 s"
     }
-    announce-loud $"🔥 <b>FORK ZCODE DEPLOY COMPLETE</b> — version ($version) installed and the app reopened (pid ($launched)); check the 📡 channel"
+    announce-loud $"🔥 <b>FORK ZCODE DEPLOY COMPLETE</b> — version ($version) installed and the app reopened \(pid ($launched)\); check the 📡 channel"
     print $"[fork] done — running pid ($launched); verify: New tab → App plugins grid shows Diff Ask; bot turn works; /diff works."
 }
 

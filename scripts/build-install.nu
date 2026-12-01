@@ -52,30 +52,34 @@ def build-bundle [repo: string]: nothing -> string {
     # never breaks the run).
     print "[fork] pnpm install --frozen-lockfile (node_modules against the lock)..."
     announce "🚀 Fork ZCode deploy — pnpm install --frozen-lockfile (takes minutes)…"
-    let install: record = (do { ^$MISE exec -- node scripts/mise-run.mjs pnpm install --frozen-lockfile } | complete)
-    print $install.stdout
-    if $install.exit_code != 0 {
-        print -e $install.stderr
-        fail "[fork]" $"pnpm install failed \(exit ($install.exit_code)\)"
+    # STREAM, never collect (1/12): `| complete` buffers the whole phase and prints
+    # it when the child exits — the wave's tee/awk then has nothing to relay and a
+    # live build looks frozen. run-live inherits stdout/stderr and still answers the
+    # exit code. append-only: pnpm prints resolution lines even off a TTY.
+    let install: record = (run-live {
+        ^$MISE exec -- node scripts/mise-run.mjs pnpm install --frozen-lockfile --reporter=append-only
+    })
+    if $install.code != 0 {
+        fail "[fork]" $"pnpm install failed \(exit ($install.code)\)"
     }
     print "[fork] bundle:desktop (ZCODE_ENV=production, no signing)..."
     announce "🚀 Fork ZCode deploy — bundle:desktop (the long stretch, ~10-15 min)…"
-    let bundle: record = (with-env {
-        ZCODE_ENV: "production"
-        CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        ELECTRON_MIRROR: "https://artifacts.electronjs.org/"
-        # Fork law: freeze the auto-updater OFF at build time (empty string reads
-        # as disabled in scripts/build-time-config.mjs). Belt-and-suspenders for
-        # the hard disable in packages/desktop/src/main/index.ts — a live updater
-        # would self-swap the fork for the official build.
-        ZCODE_AUTO_UPDATE: ""
-    } {
-        do { ^$MISE exec -- node scripts/mise-run.mjs pnpm bundle:desktop } | complete
+    let bundle: record = (run-live {
+        with-env {
+            ZCODE_ENV: "production"
+            CSC_IDENTITY_AUTO_DISCOVERY: "false"
+            ELECTRON_MIRROR: "https://artifacts.electronjs.org/"
+            # Fork law: freeze the auto-updater OFF at build time (empty string reads
+            # as disabled in scripts/build-time-config.mjs). Belt-and-suspenders for
+            # the hard disable in packages/desktop/src/main/index.ts — a live updater
+            # would self-swap the fork for the official build.
+            ZCODE_AUTO_UPDATE: ""
+        } {
+            ^$MISE exec -- node scripts/mise-run.mjs pnpm bundle:desktop
+        }
     })
-    print $bundle.stdout
-    if $bundle.exit_code != 0 {
-        print -e $bundle.stderr
-        fail "[fork]" $"bundle:desktop failed \(exit ($bundle.exit_code)\)"
+    if $bundle.code != 0 {
+        fail "[fork]" $"bundle:desktop failed \(exit ($bundle.code)\)"
     }
     let zips: table = (ls ($repo | path join "packages/desktop/dist")
         | where name =~ 'ZCode-.*-mac-arm64\.zip$'

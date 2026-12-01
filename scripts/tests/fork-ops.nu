@@ -3,9 +3,9 @@
 # `parse "{pid} {comm}"` read that padding as comm, matched nothing, and let a
 # deploy swap the bundle under the still-running app (2026-12-01). The anchored
 # regex is the fix; these rows are the receipt.
-# covers: scripts/lib/fork-ops.nu [parse-zcode-pids]
+# covers: scripts/lib/fork-ops.nu [parse-zcode-pids, run-live]
 use std/assert
-use ../lib/fork-ops.nu [parse-zcode-pids]
+use ../lib/fork-ops.nu [parse-zcode-pids, run-live]
 
 # A real `ps -axo pid=,comm=` slice: padded pid, a Helper path, a zombie, and
 # the one line that counts.
@@ -20,5 +20,12 @@ assert equal [1, 2] (parse-zcode-pids "  1 ZCode
   2 ZCode") "every live instance is returned"
 assert equal [] (parse-zcode-pids "") "empty input is an empty list, not an error"
 assert equal [] (parse-zcode-pids "  575 ZCode Helper") "only the exact comm ZCode counts"
+
+# run-live: the exit code survives the catch, and a raised error (command not
+# found) never reads as success. The streaming itself is the inherited-stdout
+# contract (`complete` was the buffer that made a live build look frozen).
+assert equal 0 (run-live { ^/usr/bin/true }).code "a clean external answers 0"
+assert equal 1 (run-live { ^/usr/bin/false }).code "a failing external answers its code"
+assert greater (run-live { ^/nonexistent/zcode-probe }).code 0 "a missing binary is a failure, never a success"
 
 print "fork-ops parse ok"

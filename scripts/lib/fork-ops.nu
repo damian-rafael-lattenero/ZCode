@@ -27,6 +27,23 @@ export def is-exec [path: string]: nothing -> bool {
     (do { ^test -x $path } | complete).exit_code == 0
 }
 
+# Runs a long external with its stdout/stderr INHERITED — every line reaches the
+# caller (and, under deploy-all, its tee/awk) the moment the child writes it — and
+# still answers the exit code. `complete` collects everything and prints at the end:
+# that is why a six-minute build looked frozen (measured 1/12: the fork leg's log
+# grew by 3.5k lines only when the bundle exited). `try` catches the raised non-zero
+# exit (0.117) and $env.LAST_EXIT_CODE carries the code into the catch; a RAISED
+# nu error (not an exit) must never read as success, so a 0 there maps to 1.
+export def run-live [work: closure]: nothing -> record<code: int> {
+    try {
+        do $work
+        {code: 0}
+    } catch {
+        let code: int = ($env.LAST_EXIT_CODE | default 1 | into int)
+        {code: (if $code == 0 { 1 } else { $code })}
+    }
+}
+
 # ZOMBIE-PROOF (measured, 17:36 incident): nu's builtin `ps` reports the old
 # name for a dead-but-unreaped process, so `name == ZCode` lied about a
 # zombie. The EXTERNAL ps reports `<defunct>`, and the exact comm "ZCode"

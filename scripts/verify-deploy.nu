@@ -92,16 +92,16 @@ def main []: nothing -> nothing {
         print "[verify-deploy] note: no repo dist \(clean checkout\) — the agent ships from the app bundle"
     }
 
-    # When the app is launched from the Dock, argv[0] is just "ZCode" (no
-    # full path), so pgrep -f/-x are unreliable. ps comm is the only stable
-    # source.
-    let pids: list<string> = (^ps -A -o pid=,comm= | lines | parse "{pid} {comm}" | where comm == ZCode | get pid)
+    # One source for "the live app's pids": fork-ops' zcode-pids. The inline
+    # `parse "{pid} {comm}"` here read the pid's left padding as comm and matched
+    # nothing (1/12), so this script PASSed with a running app on screen.
+    let pids: list<int> = (zcode-pids)
     if ($pids | is-empty) {
         print "[verify-deploy] note: ZCode is not running — open it and re-run this script"
         print "[verify-deploy] PASS"
         return
     }
-    let main_pid: string = ($pids | first)
+    let main_pid: int = ($pids | first)
     let bundle_epoch: int = (^stat -f %m $BUNDLE | str trim | into int)
     let start_line: string = (^ps -p $main_pid -o lstart= | str trim | str replace --all --regex '\s+' ' ')
     let start: record = (do { ^date -j -f "%a %b %d %H:%M:%S %Y" $start_line +%s } | complete)

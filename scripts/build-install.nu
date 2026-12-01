@@ -100,12 +100,31 @@ def build-bundle [repo: string]: nothing -> string {
 def quit-zcode []: nothing -> bool {
     if not (zcode-running) { return true }
     announce "🔒 force-closing ZCode for the swap — no dialogs, ≤12 s…"
-    force-kill-pids (zcode-pids)
+    let pids: list<int> = (zcode-pids)
+    # A live app with an empty pid list is the 1/12 defect: the pid parse lied,
+    # the kill was a no-op and the swap landed under a running process. Refuse
+    # the arc instead of reporting a success nobody can see.
+    if ($pids | is-empty) {
+        print -e "[fork] ERROR: ZCode is running but its pid did not resolve — swap refused"
+        return false
+    }
+    force-kill-pids $pids | ignore
+    # The EFFECT is the receipt: the process is gone, not that a helper answered.
+    # A zombie is dead (its comm is `<defunct>`, so zcode-pids ignores it) even
+    # while kill -0 still succeeds until launchd reaps it.
+    not (zcode-running)
 }
 
 def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing {
     if not (($zip | path type) == "file") {
         fail "[fork]" $"zip does not exist: ($zip)"
+    }
+    # THE SWAP NEEDS A CLOSED APP (1/12 incident): swapping under a live process
+    # leaves the OLD app running from the replaced bundle while `open -a` only
+    # re-activates it — the deploy looks green and nothing restarted. The --quit
+    # arc closes the app first; every path refuses here rather than half-swapping.
+    if (zcode-running) {
+        fail "[fork]" "ZCode is still running — the swap refused; quit it (⌘Q) or use --when-quit."
     }
     let stage: path = ((mktemp -d) | path join "stage")
     mkdir $stage
@@ -186,8 +205,17 @@ def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing
         print -e "[fork] WARN: Diff Ask bootstrap failed — install it manually (Plugins → Personal)"
     }
     ^open -a ZCode
-    announce-loud $"🔥 <b>FORK ZCODE DEPLOY COMPLETE</b> — version ($version) installed and the app reopened; check the 📡 channel"
-    print "[fork] done — verify: New tab → App plugins grid shows Diff Ask; bot turn works; /diff works."
+    # `open`'s zero is not proof of a launch: LaunchServices bounces into an
+    # already-running app that shares the bundle id and still exits 0. The
+    # receipt is a LIVE pid whose text segment is THIS bundle — the swap
+    # refused above guarantees any hit is the new instance.
+    let launched: int = (await-launch "/Applications/ZCode.app" 30)
+    if $launched == 0 {
+        announce-loud $"❌ <b>FORK ZCODE DEPLOY FAILED</b> — version ($version) installed but the app did not launch; open it by hand"
+        fail "[fork]" "the new build is installed but no live process from /Applications/ZCode.app appeared in 30 s"
+    }
+    announce-loud $"🔥 <b>FORK ZCODE DEPLOY COMPLETE</b> — version ($version) installed and the app reopened (pid ($launched)); check the 📡 channel"
+    print $"[fork] done — running pid ($launched); verify: New tab → App plugins grid shows Diff Ask; bot turn works; /diff works."
 }
 
 def arm-waiter [repo: string, zip: string, keep_prev: bool]: nothing -> nothing {

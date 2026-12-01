@@ -31,12 +31,53 @@ export def is-exec [path: string]: nothing -> bool {
 # name for a dead-but-unreaped process, so `name == ZCode` lied about a
 # zombie. The EXTERNAL ps reports `<defunct>`, and the exact comm "ZCode"
 # excludes every Helper. Only a live process counts.
-export def zcode-running []: nothing -> bool {
-    (^ps -axo comm= | lines | any {|c| ($c | str trim) == "ZCode"})
+#
+# THE PADDING TRAP (measured 1/12 on 0.117.0, the reason the app stopped
+# restarting): `ps -axo pid=,comm=` right-pads the pid with spaces, and
+# `parse "{pid} {comm}"` puts that padding inside `comm` while leaving `pid`
+# EMPTY — so `where comm == ZCode` matched nothing, the pid list was empty,
+# `force-kill-pids []` answered true by contract, and the deploy swapped the
+# bundle under the STILL-RUNNING app (`open -a` only re-activated it). An
+# anchored regex is whitespace-proof; `zcode-running` derives from the same
+# list so the two can never disagree again.
+export def zcode-pids []: nothing -> list<int> {
+    (^ps -axo pid=,comm=
+        | lines
+        | parse -r '^\s*(?<pid>\d+)\s+(?<comm>.+)$'
+        | where comm == ZCode
+        | get pid
+        | into int)
 }
 
-export def zcode-pids []: nothing -> list<int> {
-    (^ps -axo pid=,comm= | lines | parse "{pid} {comm}" | where comm == ZCode | get pid)
+export def zcode-running []: nothing -> bool {
+    not ((zcode-pids) | is-empty)
+}
+
+# The truthful "which bundle is this process from" source (measured 27/11,
+# nushell-kb nu-traps-2026-11-27): argv[0] and comm lie (bare "ZCode"), and
+# `pgrep -x ZCode` finds nothing though the process exists. The process's own
+# text segment names the real executable inside the bundle.
+export def bundle-root-of [pid: int]: nothing -> string {
+    let r: record = (do { ^lsof -p $pid -a -d txt -Fn } | complete)
+    if $r.exit_code != 0 { return "" }
+    let line: string = ($r.stdout | lines | where {|l| $l | str starts-with "n"} | first | default "")
+    if ($line | is-empty) { return "" }
+    ($line | str substring 1.. | path dirname | path dirname | path dirname)
+}
+
+# A bounded wait on the LAUNCH event — a live process whose text segment is
+# THIS bundle — with a deadline and a 0 sentinel the caller must branch on.
+# `open`'s zero is not proof of a launch: LaunchServices bounces into an
+# already-running app that shares the bundle id and still exits 0 (measured
+# 27/11), so the pid is the only honest receipt.
+export def await-launch [bundle: string, timeout_secs: int]: nothing -> int {
+    for _ in 1..$timeout_secs {
+        for pid in (zcode-pids) {
+            if (bundle-root-of $pid) == $bundle { return $pid }
+        }
+        sleep 1sec
+    }
+    0
 }
 
 # THE FORCE-QUIT LAW (27/11, the owner's order after the 12:12 modal — a

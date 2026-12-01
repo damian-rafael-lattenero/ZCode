@@ -421,6 +421,10 @@ export const backgroundWorkSummarySchema = z.object({
   // runtime task of its own (Task Island "Tools" section).
   kind: z.enum(["bash", "subagent", "workflow", "turn", "tool"]),
   title: z.string(),
+  // The command a background Bash actually received. `title` is the human label
+  // (input.description wins over the command), so the detail pane cannot recover
+  // the command from it — the row carries it explicitly.
+  command: z.string().optional(),
   // resultPending = 已完成、结果在 continuation inbox 等待前台空闲；
   // 投递后条目消失（结果本体成为 origin=backgroundResult 的 userInput row）。
   status: z.enum(["running", "resultPending", "failed", "cancelled"]),

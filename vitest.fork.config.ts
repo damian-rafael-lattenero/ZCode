@@ -24,6 +24,7 @@ const forkTestFiles = [
   "packages/shared/test/zcodeApiRetryStatus.test.ts",
   "packages/shared/test/zcodeSessionEventTolerance.test.ts",
   "packages/ui/test/chatApiRetryCountdown.test.ts",
+  "packages/ui/test/backgroundBashOutputSidePane.test.ts",
   "packages/ui/test/ansiText.test.ts",
   "packages/ui/test/commandFormat.test.ts",
   "packages/ui/test/outputSyntax.test.ts",

@@ -6607,6 +6607,8 @@ export function SessionPane({
                 sessionId,
                 workId: work.workId,
                 title: work.title,
+                command: work.command,
+                startedAt: work.startedAt,
               })
           : undefined
       }

@@ -5642,6 +5642,14 @@ export class ProductProjection {
       workId,
       kind,
       title,
+      // The command is the detail pane's identity: `title` prefers input.description,
+      // so the two are not interchangeable. Later lifecycle events may omit it —
+      // the summary keeps the first command it saw.
+      ...(payload.command?.trim()
+        ? { command: payload.command.trim() }
+        : existing?.command
+          ? { command: existing.command }
+          : {}),
       status,
       startedAt: existing?.startedAt ?? this.ms(event),
       ...(status === "running" ? {} : { endedAt: this.ms(event) }),

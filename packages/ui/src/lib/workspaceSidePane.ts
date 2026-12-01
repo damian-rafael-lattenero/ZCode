@@ -180,6 +180,10 @@ export interface OpenBackgroundBashSideTabRequest {
   sessionId: string;
   workId: string;
   title: string;
+  /** The command the terminal actually received; `title` may be its description. */
+  command?: string;
+  /** Work start time (epoch ms), carried so the tab header survives work eviction. */
+  startedAt?: number;
 }
 
 export interface BackgroundBashSidePaneTab extends OpenBackgroundBashSideTabRequest {

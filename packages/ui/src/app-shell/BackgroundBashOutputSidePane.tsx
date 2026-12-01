@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { ArrowDownIcon, LoaderCircle } from "lucide-react";
+import { ArrowDownIcon, Clock3, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { ScrollFadeViewport } from "@/components/ui/scroll-fade-viewport.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -7,6 +7,37 @@ import { useBackgroundBashOutput } from "@/hooks/useBackgroundBashOutput.js";
 import { logger } from "@/logger.js";
 import type { BackgroundBashSidePaneTab } from "@/lib/workspaceSidePane.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
+
+/**
+ * The pane's header identity. The wire only carries the output tail, so the command,
+ * start time and status ride the side-tab request — captured from the snapshot when the
+ * row was clicked. Without them the log has no producer and the pane is a blind tail.
+ */
+const STATUS_MESSAGE_KEYS = {
+  running: "bashOutput.status.running",
+  // The terminal states reuse the background-work labels that already exist in every
+  // locale; `timed_out`/`spawn_error` read as Failed on purpose (the raw status stays
+  // on the section's data-status for diagnosis).
+  completed: "backgroundTool.status.success",
+  failed: "backgroundTool.status.error",
+  timed_out: "backgroundTool.status.error",
+  cancelled: "backgroundTool.status.cancelled",
+  spawn_error: "backgroundTool.status.error",
+} as const;
+
+function statusMessageKey(status: string): string {
+  return (
+    STATUS_MESSAGE_KEYS[status as keyof typeof STATUS_MESSAGE_KEYS] ?? "backgroundTool.status.error"
+  );
+}
+
+function formatStartedAt(locale: string, startedAt: number): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(new Date(startedAt));
+}
 
 export const BackgroundBashOutputSidePane = memo(function BackgroundBashOutputSidePane({
   tab,
@@ -17,9 +48,11 @@ export const BackgroundBashOutputSidePane = memo(function BackgroundBashOutputSi
   visible: boolean;
   onOpenCodeViewer?: (source: CodeViewerSource) => void;
 }) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   const preview = useBackgroundBashOutput(tab, visible);
   const { latest, display, following } = preview;
+  const command = tab.command?.trim() || tab.title;
+  const startedAt = tab.startedAt;
   const scroll = useRef<HTMLDivElement>(null);
   const previousTop = useRef(0);
   useLayoutEffect(() => {
@@ -36,50 +69,88 @@ export const BackgroundBashOutputSidePane = memo(function BackgroundBashOutputSi
       data-following={following}
       className="flex h-full min-h-0 min-w-0 flex-col bg-panel text-ui-base text-foreground-subtle"
     >
-      {preview.error ? (
-        <div role="alert" className="flex shrink-0 items-center gap-2 px-4 py-2 text-danger">
-          <span>{intl.formatMessage({ id: `bashOutput.error.${preview.error}` })}</span>
-          <Button variant="ghost" size="sm" onClick={preview.refresh}>
-            {intl.formatMessage({ id: "bashOutput.retry" })}
-          </Button>
-        </div>
-      ) : null}
-      <div
+      {/* Identity first: the command the terminal received, its state, when it started
+          and where the whole log lives. The tail alone never said what produced it. */}
+      <header
         data-testid="background-bash-statusbar"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-3 text-ui-sm"
+        className="shrink-0 border-b border-border/60 px-4 pt-3 pb-2.5"
       >
-        {latest?.status === "running" ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-ui-sm">
           <span
             role="status"
             data-testid="background-bash-running"
             className="flex shrink-0 items-center gap-2"
           >
-            <LoaderCircle className="size-3 animate-spin" />
-            {intl.formatMessage({ id: "bashOutput.status.running" })}
+            {latest?.status === "running" || (latest === null && preview.error === null) ? (
+              <LoaderCircle className="size-3 animate-spin" />
+            ) : null}
+            {latest ? (
+              <span data-testid="background-bash-status">
+                {intl.formatMessage({ id: statusMessageKey(latest.status) })}
+              </span>
+            ) : null}
           </span>
-        ) : null}
-        {latest && onOpenCodeViewer ? (
-          <Button
-            variant="link"
-            size="xs"
-            className="ml-auto h-auto px-0 text-ui-sm text-foreground-subtle"
-            title={latest.outputPath}
-            data-testid="background-bash-file"
-            onClick={() =>
-              onOpenCodeViewer({
-                type: "file",
-                path: latest.outputPath,
-                title: latest.outputPath.split(/[\\/]/).pop() ?? latest.outputPath,
-                workspacePath: tab.workspacePath,
-                workspaceIdentity: tab.workspaceIdentity,
-                workspaceRemoteSessionId: tab.remoteSessionId,
-              })
-            }
+          {startedAt !== undefined ? (
+            <span className="flex shrink-0 items-center gap-1 tabular-nums text-foreground-subtle">
+              <Clock3 aria-hidden="true" className="size-3" />
+              {formatStartedAt(locale, startedAt)}
+            </span>
+          ) : null}
+          <span
+            className="min-w-0 truncate font-mono text-foreground-subtle"
+            title={tab.workId}
+            data-testid="background-bash-work-id"
           >
-            {intl.formatMessage({ id: "bashOutput.fullFile" })}
-          </Button>
+            {tab.workId}
+          </span>
+          {latest && onOpenCodeViewer ? (
+            <Button
+              variant="link"
+              size="xs"
+              className="ml-auto h-auto shrink-0 px-0 text-ui-sm text-foreground-subtle"
+              title={latest.outputPath}
+              data-testid="background-bash-file"
+              onClick={() =>
+                onOpenCodeViewer({
+                  type: "file",
+                  path: latest.outputPath,
+                  title: latest.outputPath.split(/[\\/]/).pop() ?? latest.outputPath,
+                  workspacePath: tab.workspacePath,
+                  workspaceIdentity: tab.workspaceIdentity,
+                  workspaceRemoteSessionId: tab.remoteSessionId,
+                })
+              }
+            >
+              {intl.formatMessage({ id: "bashOutput.fullFile" })}
+            </Button>
+          ) : null}
+        </div>
+        <pre
+          data-testid="background-bash-command"
+          className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-ui-base leading-5 text-foreground"
+        >
+          <span aria-hidden="true" className="select-none text-foreground-subtle">
+            ${" "}
+          </span>
+          {command}
+        </pre>
+        {latest?.truncated ? (
+          <p className="mt-1 text-ui-xs text-foreground-subtle">
+            {intl.formatMessage({ id: "backgroundTool.truncated" })}
+          </p>
         ) : null}
-      </div>
+      </header>
+      {preview.error ? (
+        <div role="alert" className="flex shrink-0 items-center gap-2 px-4 py-2 text-danger">
+          <span>{intl.formatMessage({ id: `bashOutput.error.${preview.error}` })}</span>
+          {preview.errorCode ? (
+            <span className="font-mono text-ui-sm">[{preview.errorCode}]</span>
+          ) : null}
+          <Button variant="ghost" size="sm" onClick={preview.refresh}>
+            {intl.formatMessage({ id: "bashOutput.retry" })}
+          </Button>
+        </div>
+      ) : null}
       <div className="relative min-h-0 flex-1">
         <ScrollFadeViewport
           ref={scroll}

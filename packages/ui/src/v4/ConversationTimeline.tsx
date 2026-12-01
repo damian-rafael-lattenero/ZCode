@@ -2122,7 +2122,12 @@ function ConversationTimelineImpl({
                 {virtualRows.map((virtualRow) => {
                   const unit = virtualizedUnits[virtualRow.index];
                   if (!unit) return null;
-                  const clearsStatusPanel = sessionStartAtTop && virtualRow.index === 0;
+                  // Only a FLOATING status panel needs the first-turn clearance; a docked
+                  // panel (summaryPanelLayout "none") reserves nothing above the timeline.
+                  const clearsStatusPanel =
+                    summaryPanelLayout !== "none" &&
+                    sessionStartAtTop &&
+                    virtualRow.index === 0;
                   return (
                     <div
                       key={`${virtualRow.key}:${rowContext.logEpoch ?? ""}`}
@@ -2166,7 +2171,8 @@ function ConversationTimelineImpl({
                   className={cn(
                     "relative mx-auto w-full shrink-0",
                     contentWidthClassName,
-                    sessionStartAtTop &&
+                    summaryPanelLayout !== "none" &&
+                      sessionStartAtTop &&
                       liveUnitIndex === 0 &&
                       CONVERSATION_STATUS_PANEL_TOP_CLEARANCE_CLASS_NAME,
                   )}
@@ -2180,7 +2186,11 @@ function ConversationTimelineImpl({
                     onRetry={onRetry}
                     onFeedbackChange={onFeedbackChange}
                     onEdit={onEdit}
-                    topClearedByTimeline={sessionStartAtTop && liveUnitIndex === 0}
+                    topClearedByTimeline={
+                      summaryPanelLayout !== "none" &&
+                      sessionStartAtTop &&
+                      liveUnitIndex === 0
+                    }
                   />
                 </div>
               ) : null}

@@ -3,9 +3,9 @@
 // ============================================================
 //
 // Split out of background-tasks.ts to keep that module under the lint max-lines budget and
-// to give the two capability questions one answer: "is this a generic backgrounding tool?"
-// (host-authoritative ToolEntry.backgrounding, never name inference) and "how does its
-// terminal notification read?".
+// to give the capability questions one answer: "is this a generic backgrounding tool?"
+// (host-authoritative ToolEntry.backgrounding, never name inference), "can the user detach
+// this call on ANY leg?" and "how does its terminal notification read?".
 
 import type { ToolRegistry } from "../registry.js";
 import type { ExecutableToolCall } from "../types.js";
@@ -23,8 +23,8 @@ type BackgroundTaskKind = "bash" | "subagent" | "workflow" | "tool";
  * authoritative even if a future registration mistakenly adds the capability there.
  */
 export function isGenericBackgroundingTool(
-  registry: ToolRegistry | undefined,
-  toolCall: ExecutableToolCall,
+  registry: Pick<ToolRegistry, "get"> | undefined,
+  toolCall: Pick<ExecutableToolCall, "name">,
 ): boolean {
   if (
     toolCall.name === "Bash" ||
@@ -35,6 +35,27 @@ export function isGenericBackgroundingTool(
     return false;
   }
   return registry?.get(toolCall.name)?.backgrounding?.supported === true;
+}
+
+/**
+ * Host-authoritative answer to "can `backgroundToolCall` detach this call while it runs?" —
+ * the union of the runtime's three detach legs (`background-tool-call.ts`): the generic
+ * store above, the Bash execution-port handoff and the subagent handoff. The v4
+ * `ToolCallScheduled` event carries the answer as `backgroundable`, and the desktop mounts
+ * its per-tool pill only on rows that carry it. A leg missing from this union is a handoff
+ * the runtime honors but no surface offers — BT 3.0 narrowed the event to the generic store
+ * and silently dropped the Bash/Agent cards that shipped the pill first.
+ */
+export function isToolCallDetachable(input: {
+  toolName: string;
+  registry: Pick<ToolRegistry, "get"> | undefined;
+  bashHandoffSupported: boolean;
+  subagentHandoffSupported: boolean;
+}): boolean {
+  if (isGenericBackgroundingTool(input.registry, { name: input.toolName })) return true;
+  if (input.toolName === "Bash") return input.bashHandoffSupported;
+  if (isSubagentDispatchToolName(input.toolName)) return input.subagentHandoffSupported;
+  return false;
 }
 
 /**

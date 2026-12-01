@@ -87,6 +87,16 @@ merge: `pre-v4.0.0-merge`.
    (`CONVERSATION_STATUS_PANEL_TOP_CLEARANCE_CLASS_NAME` +
    `topClearedByTimeline`), so the capsule can no longer cover the head of a
    turn that starts without a user bubble.
+   **Placement fix 2 (2026-12-01, owner's call after the live layout):** the
+   panel is docked again in the vendor v4 slot — `statusContent` /
+   `ComposerStatusRow`, the flow status row above the input. The floating mount
+   itself was the defect: the capsule and its expanded card covered the
+   conversation. `ConversationStatusPanel` now takes `placement`
+   (`"corner" | "composer"`); docked mode renders the capsule in flow, and
+   `"auto"` resolves to the compact capsule there (vendor capsules never
+   auto-expand). The timeline's gutter/clearance (`summaryPanelLayout`) stays
+   at `"none"` while docked, so no space is reserved for a panel that is not
+   floating.
 2. **Composer badge retired.** With upstream's deletion, the badge (counts,
    tooltips, `TID_V4_COMPOSER_BACKGROUND_WORK_TRIGGER`) no longer exists; the
    status panel (top-right capsule) is the entry point. Its dead handler/memo

@@ -11,6 +11,7 @@ import { useRemoteProjectReconnect } from "@/hooks/RemoteProjectPresentationCont
 import { useOptionalRemoteWorkspaceController } from "@/remote/useRemoteWorkspaceController.js";
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
 import { useRemoteConversationAvailable } from "@/v4/RemoteConversationAvailability.js";
+import { ComposerStatusRow } from "@/v4/ConversationStatusPanel.js";
 import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
 import { formatConversationWorkDuration } from "@/v4/conversationWorkDuration.js";
 /**
@@ -390,6 +391,8 @@ function arePromptHistoryEntriesEqual(left: readonly string[], right: readonly s
 }
 
 export interface ConversationComposerProps {
+  /** Status capsules/panel docked above the input (vendor v4 composer status row). */
+  statusContent?: ReactNode;
   queueContent?: ReactNode;
 
   snapshot: ConversationSnapshot | null;
@@ -572,6 +575,7 @@ const WEB_ELEMENT_CONTEXT_IMAGE_OPTIONS: ContextImageAttachmentsOptions<WebEleme
   { toFiles: webElementScreenshotFiles, removeStrategy: "attached" };
 
 function ConversationComposerImpl({
+  statusContent,
   queueContent,
 
   snapshot,
@@ -3051,6 +3055,13 @@ function ConversationComposerImpl({
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {/* Vendor v4 mount: the status row sits between the composer banners and the input.
+          It is a flow row, so the docked capsule can never float over the editor. */}
+      {!visibleError && initialization?.status !== "failed" ? (
+        <ComposerStatusRow key={JSON.stringify([workspaceIdentity, workspacePath, sessionId])}>
+          {statusContent}
+        </ComposerStatusRow>
       ) : null}
       {queueContent}
 

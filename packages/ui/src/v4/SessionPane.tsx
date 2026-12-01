@@ -278,10 +278,6 @@ import type { ConversationStatusPanelWorkflowRunTarget } from "@/v4/conversation
 import type { ChatViewSummaryPanelVariant } from "@/v4/legacyChatViewTypes.js";
 import { buildConversationStatusPanelModel } from "@/v4/conversationStatusPanelModel.js";
 import {
-  resolveConversationStatusPanelVariant,
-  shouldUseConversationStatusPanelInlineLayout,
-} from "@/v4/conversationLayout.js";
-import {
   buildWorkflowRunByRunId,
   buildWorkflowSaveCandidatesByRunId,
   buildWorkflowRunByToolCallId,
@@ -5992,23 +5988,12 @@ export function SessionPane({
       setAgentSectionOpen(false);
     }
   }, [runningAgentCount]);
-  // 徽标已随 upstream v4.0.0 退役（状态行是唯一入口）；分区开合仍由下面的 effect 维护。
-  const statusPanelVariant = resolveConversationStatusPanelVariant({
-    variantOverride: effectiveSummaryPanelVariantOverride,
-  });
-  // 若只有 status panel 内部知道自动展开态，而 timeline/composer 未同步调整布局，
-  // 宽屏下就会出现面板覆盖内容。因此外层布局也必须使用同一展开状态。
-  const shouldUseStatusPanelInlineLayout =
-    !isDraft &&
-    shouldUseConversationStatusPanelInlineLayout({
-      hasContent: statusPanelModel.hasContent,
-      variant: statusPanelVariant,
-    });
-  const statusPanelLayout = !shouldUseStatusPanelInlineLayout
-    ? "none"
-    : statusPanelVariant === "auto"
-      ? "auto"
-      : "inline";
+  // The status panel is DOCKED in the composer status row (vendor v4 mount), so the
+  // conversation timeline reserves neither a right gutter nor a top clearance for a
+  // floating capsule. Restoring the v3 corner mount means bringing back
+  // resolveConversationStatusPanelVariant / shouldUseConversationStatusPanelInlineLayout
+  // here and the `placement="corner"` panel mount in the conversation container.
+  const statusPanelLayout = "none" as const;
   const controlLastError = snapshot?.control.lastError ?? null;
   const controlLastErrorKey = controlLastError
     ? createSessionErrorKey(snapshot?.sessionId ?? sessionId, controlLastError)
@@ -6570,6 +6555,7 @@ export function SessionPane({
       parentSessionId={sessionId ?? undefined}
       isWebRemoteControl={compactForRemoteControl}
       isMobileViewport={isMobileTextInputViewport}
+      placement="composer"
       layoutMode={statusPanelLayout}
       summaryPanelVariantOverride={effectiveSummaryPanelVariantOverride}
       onVariantChange={handleSummaryPanelVariantChange}
@@ -6673,6 +6659,7 @@ export function SessionPane({
     ) : null;
   const composerNode = readOnly ? null : (
     <ConversationComposer
+      statusContent={statusPanelNode}
       queueContent={blockingInteractionId ? null : queueNode}
       key="conversation-composer"
       // Snapshot 仍服务用量、路由与运行态；工具栏的 mode/model 只读下方 Composer Draft。
@@ -7104,11 +7091,6 @@ export function SessionPane({
             onConfirm={handleConfirmShareSelection}
             onCancel={dismissShareSelectionPanel}
           />
-          {/* 状态面板挂在对话容器里（v3 位置：右上角悬浮），不进入输入区。
-              它是 absolute top-0，只有挂在这个 relative + @container/conversation 容器下
-              才能同时拿到正确的位置与容器查询宽度。 */}
-          {statusPanelNode}
-
           {readOnly && controlLastError ? (
             <div
               role="alert"

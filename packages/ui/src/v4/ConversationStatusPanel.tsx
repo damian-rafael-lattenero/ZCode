@@ -165,6 +165,13 @@ export interface ConversationStatusPanelProps {
   /** 当前是否为粗指针手机视口。 */
   isMobileViewport?: boolean;
   layoutMode?: "none" | "auto" | "inline";
+  /**
+   * Where the panel is mounted. "corner" floats it in the conversation's top-right corner
+   * (fork v3 mount, for hosts that reserve the right gutter); "composer" docks the capsule
+   * in the composer status row above the input — the vendor v4 mount (`ComposerStatusRow`),
+   * where it can never cover the conversation text.
+   */
+  placement?: "corner" | "composer";
   summaryPanelVariantOverride?: ChatViewSummaryPanelVariant | null;
   onVariantChange?: (variant: ChatViewSummaryPanelVariant | null) => void;
   terminalSectionOpen?: boolean;
@@ -2174,6 +2181,7 @@ function ConversationStatusPanelImpl({
   isWebRemoteControl = false,
   isMobileViewport = false,
   layoutMode = "none",
+  placement = "corner",
   summaryPanelVariantOverride,
   onVariantChange,
   terminalSectionOpen,
@@ -2233,9 +2241,14 @@ function ConversationStatusPanelImpl({
       workspacePath,
     ],
   );
-  const variant = resolveConversationStatusPanelVariant({
+  // A docked capsule lives in the composer's single status row: "auto" means the compact
+  // capsule THERE (vendor v4 capsules never auto-expand above the input); expanding is the
+  // user's click, and the card grows in flow so it cannot cover the editor.
+  const docked = placement === "composer";
+  const requestedVariant = resolveConversationStatusPanelVariant({
     variantOverride: summaryPanelVariantOverride ?? null,
   });
+  const variant = docked && requestedVariant === "auto" ? "mini" : requestedVariant;
   const isVariantAutomatic = summaryPanelVariantOverride == null;
   // Bug 根因：状态面板在手机远控中仍把分支/Todo 浮层固定到左侧，
   // 而面板本身已占据大部分视口，左右均无法容纳固定宽度。手机远控改用纵向定位，
@@ -2297,14 +2310,19 @@ function ConversationStatusPanelImpl({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute top-0 z-20 pt-4",
-        // 旧 ChatView 的 inline 面板直接钉在右侧，正文列通过独立 translate 让位。
-        // v4 若继续用 inset-x-0 + justify-end，会让面板容器宽铺满并改变宽屏下的横向对齐。
-        layoutMode === "inline"
-          ? "right-4"
-          : layoutMode === "auto"
-            ? "inset-x-0 flex justify-end px-4 @min-[1280px]/conversation:left-auto @min-[1280px]/conversation:right-4 @min-[1280px]/conversation:px-0"
-            : "inset-x-0 flex justify-end px-4",
+        "pointer-events-none z-20",
+        docked
+          ? "relative flex w-full justify-center"
+          : cn(
+              "absolute top-0 pt-4",
+              // 旧 ChatView 的 inline 面板直接钉在右侧，正文列通过独立 translate 让位。
+              // v4 若继续用 inset-x-0 + justify-end，会让面板容器宽铺满并改变宽屏下的横向对齐。
+              layoutMode === "inline"
+                ? "right-4"
+                : layoutMode === "auto"
+                  ? "inset-x-0 flex justify-end px-4 @min-[1280px]/conversation:left-auto @min-[1280px]/conversation:right-4 @min-[1280px]/conversation:px-0"
+                  : "inset-x-0 flex justify-end px-4",
+            ),
         className,
       )}
     >
@@ -2574,3 +2592,22 @@ function ConversationStatusPanelImpl({
 }
 
 export const ConversationStatusPanel = memo(ConversationStatusPanelImpl);
+
+/**
+ * The composer's status row — the vendor v4 mount for status capsules: one flow row above
+ * the input surface, centered. `empty:hidden` keeps a session with no status content from
+ * reserving the row, and `@container` makes the docked panel's `cqw` limits resolve to the
+ * row instead of the whole conversation.
+ */
+export function ComposerStatusRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container min-w-0 max-w-full px-3">
+      <div
+        data-testid="composer-status-row"
+        className="flex min-w-0 max-w-full items-center justify-center gap-2 pb-4 empty:hidden @max-[640px]:gap-1"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

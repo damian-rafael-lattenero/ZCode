@@ -34,6 +34,8 @@ import type {
 } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { createMcpToolDisplay } from "../../tool/executor/result-display.js";
+import { isToolCallDetachable } from "../../tool/executor/detached-tool-task-support.js";
+import { supportsBashBackgroundRequestByToolCallId } from "../../tool/handlers/bash-background-lifecycle.js";
 
 export async function scheduleTools(
   this: AgentRuntimeInternal,
@@ -156,8 +158,15 @@ export async function emitToolScheduledEvents(
         canRunParallel: item.canRunParallel,
         // U4 (2026-11-17): host-authoritative detach capability for this running call.
         // The desktop renders the per-tool "Go to background" pill only when the row
-        // carries this fact; absence means the tool has no detach seam.
-        ...(this.registry.get(toolCall.name)?.backgrounding?.supported === true
+        // carries this fact; absence means the tool has no detach seam. The union covers
+        // every `backgroundToolCall` leg (Bash port, subagent port, generic store), not
+        // just the generic read-only store.
+        ...(isToolCallDetachable({
+          toolName: toolCall.name,
+          registry: this.registry,
+          bashHandoffSupported: supportsBashBackgroundRequestByToolCallId(this.executionPort),
+          subagentHandoffSupported: this.subagentPort?.backgroundTask !== undefined,
+        })
           ? { backgroundable: true as const }
           : {}),
         // MCP 名称来自 registry discovery，而不是合成的 provider tool name。

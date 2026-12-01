@@ -40,13 +40,19 @@ export def is-exec [path: string]: nothing -> bool {
 # bundle under the STILL-RUNNING app (`open -a` only re-activated it). An
 # anchored regex is whitespace-proof; `zcode-running` derives from the same
 # list so the two can never disagree again.
-export def zcode-pids []: nothing -> list<int> {
-    (^ps -axo pid=,comm=
+# The pure core of `zcode-pids`: parse EXTERNAL `ps -axo pid=,comm=` output.
+# Exported so the padding trap has a test that does not depend on a live app.
+export def parse-zcode-pids [ps_output: string]: nothing -> list<int> {
+    ($ps_output
         | lines
         | parse -r '^\s*(?<pid>\d+)\s+(?<comm>.+)$'
         | where comm == ZCode
         | get pid
         | into int)
+}
+
+export def zcode-pids []: nothing -> list<int> {
+    parse-zcode-pids (^ps -axo pid=,comm=)
 }
 
 export def zcode-running []: nothing -> bool {

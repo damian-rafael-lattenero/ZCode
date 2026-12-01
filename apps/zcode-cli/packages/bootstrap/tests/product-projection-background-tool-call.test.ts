@@ -227,6 +227,46 @@ describe("generic tool background projection flip (BT 2.0)", () => {
   });
 });
 
+describe("scheduled backgroundable fact reaches the row (per-tool pill gate)", () => {
+  function scheduledRow(backgroundable: boolean): ToolCallRow | undefined {
+    const projection = new ProductProjection("bg-capability", "epoch");
+    let seq = 0;
+    const apply = (type: SessionEvent["type"], payload: unknown) =>
+      projection.applyEvent({
+        id: `event-${++seq}`,
+        sessionId: "bg-capability",
+        turnId: "turn-1",
+        traceId: "trace",
+        timestamp: new Date(1700000000000 + seq),
+        sequenceNumber: seq,
+        type,
+        payload,
+      } as SessionEvent);
+    apply(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200000 });
+    apply(SessionEventType.TurnStarted, { turnNumber: 1, input: "run", messageId: "user-1" });
+    apply(SessionEventType.ToolCallScheduled, {
+      toolCallId: "bash-1",
+      toolName: "Bash",
+      input: { command: "sleep 30" },
+      schedule: { parallelGroups: [["bash-1"]], executionOrder: ["bash-1"] },
+      ...(backgroundable ? { backgroundable: true } : {}),
+    });
+    return projection
+      .getSnapshot()
+      .rows.window.find((row) => row.kind === "toolCall" && row.toolCallId === "bash-1") as
+      | ToolCallRow
+      | undefined;
+  }
+
+  it("carries the runtime's detach capability on the row", () => {
+    expect(scheduledRow(true)?.backgroundable).toBe(true);
+  });
+
+  it("absence stays absent: a tool with no detach leg never offers the entry", () => {
+    expect(scheduledRow(false)?.backgroundable).toBeUndefined();
+  });
+});
+
 describe("subagent background tool call projection flip (BT 2.0)", () => {
   function subagentHarness() {
     const projection = new ProductProjection("bg-subagent", "epoch");

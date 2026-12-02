@@ -42,6 +42,7 @@ import {
   throwIfTurnAborted,
   isModelContextExceededError,
   isTurnCancellationError,
+  createModelStepInterruptedError,
   isModelStepInterruptedError,
   buildTurnFileChangeSummary,
 } from "../helpers/index.js";
@@ -320,9 +321,18 @@ async function runModelBackedTurnStepImpl(
   const modelStepController = new AbortController();
   const unlinkTurnAbort = linkAbortSignal(state.turnAbortSignal, modelStepController);
   this.activeModelStepController = modelStepController;
+  // U1 extension (2026-12-02): a hard steer that arrived between executions latched on
+  // the turn. Cut this step before it opens a provider request, then let the boundary
+  // below drain the guide exactly like a mid-generation cut.
+  if (this.consumePendingStepInterrupt(state.activeTurn)) {
+    modelStepController.abort(createModelStepInterruptedError());
+  }
 
   let result: RuntimeModelTextResult;
   try {
+    // A latched steer already aborted this controller at registration: never open a
+    // provider request on an aborted signal. The catch below takes the steer path.
+    if (modelStepController.signal.aborted) throw modelStepController.signal.reason;
     const baselineMaxOutputTokens = resolveNormalRequestMaxOutputTokens({
       modelMaxOutputTokens: executionMaxOutputTokens,
     });

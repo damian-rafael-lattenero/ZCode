@@ -6156,7 +6156,7 @@ const zhCN: Record<string, string> = {
   "chat.composer.interruptPicker.title": "本轮运行中发送",
   "chat.composer.interruptPicker.interrupt": "⚡ 中断并继续",
   "chat.composer.interruptPicker.interruptDescription":
-    "结束当前模型步骤，并在同一轮继续；正在运行的工具批处理会先执行完。",
+    "立即中断当前正在运行的步骤——模型生成，或正在执行的工具/命令——并在同一轮带着这条消息继续。",
   "chat.composer.interruptPicker.steer": "⏳ 软引导",
   "chat.composer.interruptPicker.steerDescription":
     "当前步骤（正在执行的编辑、搜索或命令）结束后立即交付，并在同一轮继续；若无法交付，则留在队列中。",

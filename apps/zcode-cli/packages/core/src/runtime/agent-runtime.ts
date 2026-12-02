@@ -720,11 +720,12 @@ export interface AgentRuntime {
   enqueueDeferredInput(input: string | TurnSteerInput): Promise<TurnSteerResult>;
   steerTurn(input: string | TurnSteerInput): Promise<TurnSteerResult>;
   /**
-   * U1 (2026-11-17): cut the CURRENT model step and let the same turn continue with the
-   * already-enqueued steer guide. Mid-tool there is no step in flight, so this is a
-   * no-op and the guide waits at the batch boundary (existing guide semantics).
+   * U1 (2026-11-17; extended 2026-12-02): cut the currently running step of the active
+   * turn — the in-flight model request/stream or the running tool batch — and let the
+   * same turn continue with the already-enqueued steer guide. Between boundaries the
+   * interrupt is latched and the next execution cuts itself. Stop is unaffected.
    */
-  interruptActiveModelStep(): boolean;
+  interruptActiveStep(): boolean;
   /** v4 queue 单项删除：按 pendingInputId 移除当前 active turn 的一条排队输入。 */
   removePendingInputById(options: {
     pendingInputId: string;

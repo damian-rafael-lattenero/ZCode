@@ -225,6 +225,13 @@ export interface AgentRuntimeInternal
    * which is linked into this controller.
    */
   activeModelStepController?: AbortController;
+  /**
+   * U1 extension (2026-12-02): the running tool batch controller. Exists only while the
+   * executor runs the calls of one model step; a hard steer aborts it so every running
+   * or queued call settles as cancelled and the batch boundary drains the guide into the
+   * same turn. Linked to the turn signal, so Stop still cancels the batch.
+   */
+  activeToolBatchController?: AbortController;
   foregroundPromotionLease?: ForegroundPromotionLeaseState;
   activeTurn?: ActiveTurnSteeringState;
   activeTurnStartReservation?: ActiveTurnStartReservation;

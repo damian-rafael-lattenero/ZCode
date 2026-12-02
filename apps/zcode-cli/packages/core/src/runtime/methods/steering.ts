@@ -59,7 +59,10 @@ import {
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import { createModelStepInterruptedError } from "../helpers/turn-errors.js";
+import {
+  createModelStepInterruptedError,
+  createToolBatchInterruptedError,
+} from "../helpers/turn-errors.js";
 
 function hasSteerInput(request: Pick<TurnSteerInput, "attachments" | "input" | "intent">): boolean {
   return (
@@ -231,25 +234,75 @@ export async function steerTurn(
 }
 
 /**
- * U1 (2026-11-17): cut the CURRENT model step without touching the turn.
+ * U1 (2026-11-17; extended 2026-12-02): hard steer cuts whatever STEP of the active turn
+ * is running right now, without ending the turn.
  *
- * The step controller exists only while a provider request/stream is in flight. Aborting
- * it makes the model-step catch persist the partial snapshot, discard streaming tool
- * calls, drain the pending guide and `continue` the same turn. Mid-tool there is no step
- * in flight, so this returns false and the guide waits at the batch boundary — the
- * existing guide semantics, which is exactly the honest copy of the composer picker.
+ * The turn loop has exactly three executable states, and each has one cut:
+ *  1. a provider request/stream (`activeModelStepController`): aborting it makes the
+ *     model-step catch persist the partial stream, discard unexecuted streaming tool
+ *     calls, drain the pending guide and `continue` the same turn.
+ *  2. a running tool batch (`activeToolBatchController`): aborting it settles every
+ *     running or not-yet-started call as a cancelled ToolExecutionResult through the
+ *     existing executor cancellation path; the batch boundary then drains the guide and
+ *     `continue`s the same turn. This is what makes ⚡ cut a running edit, search or
+ *     shell command instead of silently waiting for it.
+ *  3. nothing in flight (between boundaries): latch the interrupt on the active turn;
+ *     the next step/batch registration consumes the latch and cuts itself before doing
+ *     work (see `consumePendingStepInterrupt`).
+ *
+ * Stop is untouched: it aborts the turn signal, which is linked into both controllers,
+ * so Stop still cancels the turn exactly as before. Returns true when the interrupt was
+ * applied (aborted) or armed for the next execution; false when the turn cannot steer.
  */
-export function interruptActiveModelStep(this: AgentRuntimeInternal): boolean {
-  const controller = this.activeModelStepController;
-  if (!controller || controller.signal.aborted) return false;
-  controller.abort(createModelStepInterruptedError());
-  this.logger?.info("Active model step interrupted by user steer", {
-    ...traceContextToLogContext(this.activeTurn?.traceContext ?? this.rootTraceContext),
-    event: "turn.model_step.interrupted",
+export function interruptActiveStep(this: AgentRuntimeInternal): boolean {
+  const modelStepController = this.activeModelStepController;
+  if (modelStepController && !modelStepController.signal.aborted) {
+    modelStepController.abort(createModelStepInterruptedError());
+    this.logger?.info("Active model step interrupted by user steer", {
+      ...traceContextToLogContext(this.activeTurn?.traceContext ?? this.rootTraceContext),
+      event: "turn.model_step.interrupted",
+      module: "core.runtime",
+      turnId: this.activeTurn?.turnId,
+    });
+    return true;
+  }
+  const toolBatchController = this.activeToolBatchController;
+  if (toolBatchController && !toolBatchController.signal.aborted) {
+    toolBatchController.abort(createToolBatchInterruptedError());
+    this.logger?.info("Active tool batch interrupted by user steer", {
+      ...traceContextToLogContext(this.activeTurn?.traceContext ?? this.rootTraceContext),
+      event: "turn.tool_batch.interrupted",
+      module: "core.runtime",
+      turnId: this.activeTurn?.turnId,
+    });
+    return true;
+  }
+  const activeTurn = this.activeTurn;
+  if (!activeTurn?.steerable) return false;
+  activeTurn.stepInterruptPending = true;
+  this.logger?.info("User steer interrupt armed for the next execution", {
+    ...traceContextToLogContext(activeTurn.traceContext),
+    event: "turn.step_interrupt.armed",
     module: "core.runtime",
-    turnId: this.activeTurn?.turnId,
+    turnId: activeTurn.turnId,
   });
   return true;
+}
+
+/**
+ * Consumes a latched hard steer at an execution registration point (a model step or a
+ * tool batch). Returns true only while a guide is still waiting, i.e. when the execution
+ * must cut itself so the boundary can drain it; a latch whose guide already drained is
+ * cleared without cancelling the new execution.
+ */
+export function consumePendingStepInterrupt(
+  this: AgentRuntimeInternal,
+  activeTurn: ActiveTurnSteeringState | undefined,
+): boolean {
+  if (!activeTurn?.stepInterruptPending) return false;
+  activeTurn.stepInterruptPending = false;
+  if (this.activeTurn !== activeTurn) return false;
+  return this.hasInlineGuidePendingInput(activeTurn);
 }
 
 export async function enqueueDeferredInput(

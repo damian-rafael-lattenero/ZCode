@@ -91,9 +91,10 @@ async function sendText(
       genUiContext: payload.genUiContext,
     });
   const routingMode = host.getInputRoutingMode?.(envelope.sessionId ?? "") ?? null;
-  // U1 (2026-11-17): `interrupt` is a real delivery now — prompt-turn maps it to an
-  // in-turn guide plus interruptCurrentModelStep (cut the model step, continue the turn).
-  // It must NOT be normalized to startNow: that would preempt the turn instead of steering.
+  // U1 (2026-11-17; extended 2026-12-02): `interrupt` is a real delivery now —
+  // prompt-turn maps it to an in-turn guide plus interruptCurrentStep (cut the running
+  // model step or tool batch, continue the turn). It must NOT be normalized to startNow:
+  // that would preempt the turn instead of steering.
   const requestedDelivery = payload.requestedDelivery;
   const forceStartNow = requestedDelivery === "startNow";
   // 队首被 composer 编辑态冻结时 Core 可能完全空闲；不强制入队会 startNow 越过冻结项。

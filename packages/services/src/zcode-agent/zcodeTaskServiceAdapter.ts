@@ -413,8 +413,8 @@ export function createZCodeTaskServiceAdapter(
       modelSelection?: CommandPayloadMap["sendText"]["modelSelection"];
       modelSelectionBasis?: CommandPayloadMap["sendText"]["modelSelectionBasis"];
       modelExecution?: CommandPayloadMap["sendText"]["modelExecution"];
-      /** STEER (additive, 2026-10-30): "guide" → the sendText payload requests guide delivery. */
-      requestedDelivery?: "guide";
+      /** STEER: "guide" injects at the next boundary; "interrupt" cuts the running step. */
+      requestedDelivery?: "guide" | "interrupt";
     } & ZCodeBackgroundTurnAttribution,
   ): Promise<CommandAck | undefined> {
     const startedAt = Date.now();

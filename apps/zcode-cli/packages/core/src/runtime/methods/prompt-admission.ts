@@ -61,7 +61,7 @@ export async function admitPrompt(
     }
 
     const activeTurn = this.activeTurn;
-    const interruptRequested = options?.interruptCurrentModelStep === true;
+    const interruptRequested = options?.interruptCurrentStep === true;
     const canSteer =
       attachments === undefined &&
       activeTurn?.steerable === true &&
@@ -87,11 +87,11 @@ export async function admitPrompt(
         traceContext: options?.traceContext,
       });
       if (interruptRequested && steerResult.kind === "queued") {
-        // U1 (2026-11-17): the guide is durable FIRST, then the current model step is
-        // cut; the step catch drains it and continues the same turn. Mid-tool there is
-        // no step controller, so this is a no-op and the guide waits at the batch
-        // boundary (the picker copy states exactly that).
-        this.interruptActiveModelStep();
+        // U1 (2026-11-17; extended 2026-12-02): the guide is durable FIRST, then whatever
+        // step is running is cut — the model request/stream, the running tool batch, or
+        // (between boundaries) the next execution when it registers. Every path drains
+        // the guide and continues the same turn.
+        this.interruptActiveStep();
       }
       return steerResult;
     }

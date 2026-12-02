@@ -226,7 +226,8 @@ describe("daemon local channel (B3a)", () => {
     const helloOk = await client.waitFor((message) => message.type === "hello_ok");
     expect(helloOk).toMatchObject({ type: "hello_ok", protocolVersion: 1 });
     // New /plan and /context_window capabilities (additive, protocol v1),
-    // the atomic bind (2026-11-02) and steerable subagents (A4, 2026-11-02).
+    // the atomic bind (2026-11-02), steerable subagents (A4, 2026-11-02) and the
+    // hard-steer delivery (2026-12-02).
     expect((helloOk as { capabilities: string[] }).capabilities).toEqual(
       expect.arrayContaining([
         "queries:modelSelection",
@@ -235,6 +236,7 @@ describe("daemon local channel (B3a)", () => {
         "queries:quotaProvider",
         "bind",
         "subagents",
+        "steer:interrupt",
       ]),
     );
     return client;
@@ -1008,6 +1010,50 @@ describe("daemon local channel (B3a)", () => {
       }),
     );
     expect(result).toMatchObject({ type: "inbound_result", id: "st1", duplicate: false });
+    client.destroy();
+  });
+
+  it("a steer frame with requestedDelivery interrupt forwards the hard steer", async () => {
+    await startChannel();
+    const client = await connectAndHandshake();
+    client.send({
+      type: "steer",
+      id: "st-hard",
+      taskId: "task-77",
+      text: "stop and do this instead",
+      requestedDelivery: "interrupt",
+    } as never);
+    const result = await client.waitFor(
+      (message) => message.type === "inbound_result" && message.id === "st-hard",
+    );
+    // The CLI admission cuts the running step; the daemon only forwards the choice.
+    expect(taskService.sendPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-77",
+        content: "stop and do this instead",
+        requestedDelivery: "interrupt",
+      }),
+    );
+    expect(result).toMatchObject({ type: "inbound_result", id: "st-hard", duplicate: false });
+    client.destroy();
+  });
+
+  it("a steer frame with an unknown requestedDelivery is refused (bad_request)", async () => {
+    await startChannel();
+    (taskService.sendPrompt as ReturnType<typeof vi.fn>).mockClear();
+    const client = await connectAndHandshake();
+    client.send({
+      type: "steer",
+      id: "st-bad-delivery",
+      taskId: "task-77",
+      text: "hello",
+      requestedDelivery: "startNow",
+    } as never);
+    const result = await client.waitFor(
+      (message) => message.type === "error" && message.id === "st-bad-delivery",
+    );
+    expect(result).toMatchObject({ type: "error", code: "bad_request" });
+    expect(taskService.sendPrompt).not.toHaveBeenCalled();
     client.destroy();
   });
 

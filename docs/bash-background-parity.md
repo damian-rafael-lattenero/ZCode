@@ -139,12 +139,19 @@ turn-level affordance is gone from every surface (the desktop entry was removed 
 composer offers **⚡ Cut and continue / ⏳ Soft steer** instead of parking the turn.
 
 - **Interrupt (⚡)**: `sendText.requestedDelivery: "interrupt"`. Admission enqueues the
-  text as an in-turn guide FIRST, then aborts a step-scoped `AbortController`
-  (`interruptActiveModelStep`); the model-step catch persists the partial stream,
-  discards unexecuted streaming tool calls, drains the guide and continues the SAME
-  turn. Mid-tool there is no step in flight: the guide waits at the batch boundary. The
-  abort identity `user_steer_model_step_interrupted` is distinct from `TurnCancelled`
-  and is walked through provider wrappers, so Stop still cancels the turn.
+  text as an in-turn guide FIRST, then cuts the step that is running
+  (`interruptActiveStep`). During model generation the step-scoped `AbortController` is
+  aborted: the model-step catch persists the partial stream, discards unexecuted
+  streaming tool calls, drains the guide and continues the SAME turn. While a tool batch
+  runs, the batch-scoped `activeToolBatchController` is aborted instead, so every running
+  or not-yet-started call settles as a cancelled tool result through the executor's
+  existing cancellation path (a shell command is killed through its abort signal), and
+  the batch boundary drains the guide and continues the SAME turn — it does not wait for
+  the tool to finish. Between boundaries the interrupt is latched and the next model step
+  or tool batch cuts itself at registration. The abort identities
+  `user_steer_model_step_interrupted` / `user_steer_tool_batch_interrupted` are distinct
+  from `TurnCancelled` (the model-step one is walked through provider wrappers), and both
+  controllers stay linked to the turn signal, so Stop still cancels the turn.
   `availability.interruptSteer` gates the button (running + compact unlocked); the
   runtime's steerable check stays authoritative and rejects honestly.
 - **Soft steer (⏳)**: `sendText.requestedDelivery: "guide"`. The running edit, search or

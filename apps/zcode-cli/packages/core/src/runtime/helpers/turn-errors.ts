@@ -154,6 +154,19 @@ export function createModelStepInterruptedError(): Error {
   });
 }
 
+// U1 extension (2026-12-02): the same hard steer can arrive while a TOOL BATCH runs.
+// That work is cut through a batch-scoped controller (never the turn signal): every
+// running or not-yet-started call settles as a cancelled ToolExecutionResult and the
+// batch boundary drains the guide into the same turn. The identity is separate from
+// both TurnCancelled (Stop) and the model-step interrupt so logs say what was cut.
+const TOOL_BATCH_INTERRUPTED_CODE = "user_steer_tool_batch_interrupted" as const;
+
+export function createToolBatchInterruptedError(): Error {
+  return Object.assign(new Error("Tool batch interrupted by user steer"), {
+    code: TOOL_BATCH_INTERRUPTED_CODE,
+  });
+}
+
 export function isModelStepInterruptedError(error: unknown): boolean {
   let current = error;
   const seen = new WeakSet<object>();

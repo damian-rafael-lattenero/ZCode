@@ -270,10 +270,11 @@ async function startPromptTurnAfterPreflight(
         params.intent?.requestedDelivery === "interrupt"
           ? { queueDelivery: "guide" as const }
           : {}),
-        // U1 (2026-11-17): interrupt = the guide goes in first, then the current model
-        // step is cut and the SAME turn continues with it (mid-tool: batch boundary).
+        // U1 (2026-11-17; extended 2026-12-02): interrupt = the guide goes in first, then
+        // whatever step is running (model request/stream or tool batch) is cut and the
+        // SAME turn continues with it.
         ...(params.intent?.requestedDelivery === "interrupt"
-          ? { interruptCurrentModelStep: true }
+          ? { interruptCurrentStep: true }
           : {}),
         ...(params.browserAmbientContext
           ? { browserAmbientContext: params.browserAmbientContext }

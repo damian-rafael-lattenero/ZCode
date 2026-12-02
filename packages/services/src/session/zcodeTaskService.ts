@@ -319,11 +319,14 @@ export interface IZCodeTaskService {
       /** 单次执行约束与动态鉴权；仅 idle start-now 接受，不进入普通队列。 */
       modelExecution?: CommandPayloadMap["sendText"]["modelExecution"];
       /**
-       * STEER (additive, 2026-10-30): "guide" → v4 sendText requestedDelivery=guide —
-       * while busy, the CLI admission injects the input into the current turn (turn.steerQueued);
-       * while idle it degrades to a normal new turn. Unset = a normal send.
+       * STEER (additive, 2026-10-30; interrupt 2026-12-02): "guide" → v4 sendText
+       * requestedDelivery=guide — while busy, the CLI admission injects the input into
+       * the current turn at the next boundary (turn.steerQueued); while idle it degrades
+       * to a normal new turn. "interrupt" cuts the running step (model generation or the
+       * running tool/command) and continues the same turn with the input. Unset = a
+       * normal send.
        */
-      requestedDelivery?: "guide";
+      requestedDelivery?: "guide" | "interrupt";
     } & ZCodeBackgroundTurnAttribution,
   ): Promise<CommandAck | void>;
 

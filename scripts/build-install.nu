@@ -182,7 +182,7 @@ def build-bundle [repo: string, fast: bool]: nothing -> record<kind: string, pat
         }
         let app: string = ($apps | first)
         announce $"✅ Fork ZCode deploy — built \(($app | path basename)) (fast)"
-        return { kind: "app", path: $app }
+        return ({ kind: "app", path: $app })
     }
     let zips: table = (ls ($repo | path join "packages/desktop/dist")
         | where name =~ 'ZCode-.*-mac-arm64\.zip$'
@@ -191,7 +191,7 @@ def build-bundle [repo: string, fast: bool]: nothing -> record<kind: string, pat
         fail "[fork]" "the build produced no ZCode-*-mac-arm64.zip"
     }
     announce $"✅ Fork ZCode deploy — built \(($zips | first).name | path basename\)"
-    { kind: "zip", path: (($zips | first).name) }
+    ({ kind: "zip", path: (($zips | first).name) })
 }
 
 # THE FORCE CLOSE (27/11, the owner's order after the 12:12 modal blocked a

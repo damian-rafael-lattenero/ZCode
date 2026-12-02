@@ -23,8 +23,9 @@ import {
 // clears or sends anything on its own; only an explicit option click dispatches.
 // The harness below mirrors the composer seam: submit -> controller.request(gate)
 // -> inline picker -> controller.select -> delivery forwarded as requestedDelivery.
-// Soft steer delivers `guide`: the running step finishes first and the SAME turn
-// continues with the message at the next boundary.
+// Hard steer (`interrupt`) cuts whatever is running now (model step or tool/command);
+// soft steer (`guide`) lets the running step finish first and continues the SAME turn
+// with the message at the next boundary.
 
 afterEach(cleanup);
 

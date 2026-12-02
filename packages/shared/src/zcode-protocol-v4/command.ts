@@ -145,8 +145,8 @@ export const commandPayloadSchemas = {
       attachments: z.array(attachmentRefSchema).optional(),
       // Desktop Cmd/Ctrl+Enter 只覆盖本次 busy input，不改 session followupMode。
       // startNow 由 CLI 原子抢占当前 turn，不经过 queue admission。
-      // interrupt (U1): cut the CURRENT model step, enqueue this text as a guide, and
-      // continue the SAME turn with it — mid-tool the guide waits at the batch boundary.
+      // interrupt (U1): cut whatever step is running (model request/stream or tool
+      // batch), enqueue this text as a guide, and continue the SAME turn with it.
       requestedDelivery: z.enum(["startNow", "queue", "guide", "interrupt"]).optional(),
       genUiContext: genUiModelContextSchema.optional(),
       browserAmbientContext: zcodeBrowserAmbientContextSchema.optional(),

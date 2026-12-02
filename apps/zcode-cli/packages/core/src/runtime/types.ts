@@ -651,11 +651,12 @@ export type PromptAdmissionOptions = ExecuteTurnOptions & {
   /** busy 时的产品队列语义；附件或不可 steer 时由 Core 回退 queue。 */
   queueDelivery?: "guide" | "queue";
   /**
-   * U1: cut the CURRENT model step and continue the SAME turn with this input. The guide
-   * is persisted before the abort; mid-tool there is no step controller, so the guide
-   * waits at the batch boundary. Requires a steerable active turn.
+   * U1: cut the CURRENT step of the active turn and continue the SAME turn with this
+   * input. The guide is persisted first; what gets cut is whatever runs next — the
+   * in-flight model request/stream, the running tool batch, or (between boundaries)
+   * the next execution to register. Requires a steerable active turn.
    */
-  interruptCurrentModelStep?: boolean;
+  interruptCurrentStep?: boolean;
   /** 强制进入 FIFO；用于携带只能在未来独立 turn 安装的临时运行模型。 */
   requireQueue?: boolean;
   /** queue promotion 等内部调用要求 admission 必须 idle，否则直接拒绝。 */
@@ -1059,6 +1060,13 @@ export interface ActiveTurnSteeringState {
   turnId: TurnId;
   /** 本轮的 inputId（与 TurnStarted.inputId 同源）；regular turn 在 beginActiveTurn 时记下。 */
   inputId?: string;
+  /**
+   * U1 extension (2026-12-02): a hard steer arrived while no execution was in flight
+   * (between model steps / tool batches). The next execution registration consumes it
+   * and cuts itself so the guide is delivered before that work runs. Lives on the turn,
+   * so it dies with the turn and can never leak into a later one.
+   */
+  stepInterruptPending?: boolean;
 }
 
 export interface ActiveTurnStartReservation {

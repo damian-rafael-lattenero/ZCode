@@ -440,19 +440,24 @@ export interface DaemonChannelRespondRequest {
 }
 
 /**
- * STEER (additive, 2026-10-30): redirect ONE turn IN PROGRESS from the phone.
- * The text travels to the task service with delivery "guide" (v4 sendText
- * requestedDelivery=guide → the CLI admission injects it INSIDE the
- * running turn — turn.steerQueued → turn.steerDrained at the next
- * tool boundary). Idle → the CLI starts a normal turn with the
- * same text (the guide is not lost; the client says so honestly). The ACK
- * is the SAME inbound_result as inbound (empty replies).
+ * STEER (additive, 2026-10-30; delivery added 2026-12-02): redirect ONE turn IN
+ * PROGRESS from the phone. The text travels to the task service with
+ * `requestedDelivery` (v4 sendText): "guide" (the default) lets the running
+ * step finish and injects the text at the next boundary; "interrupt" cuts the
+ * running step — model generation or a tool/command — and continues the same
+ * turn with it. The daemon advertises `steer:interrupt` in its hello
+ * capabilities, so a client only sends that value when the host can honor it.
+ * Idle → the CLI starts a normal turn with the same text (the guide is not
+ * lost; the client says so honestly). The ACK is the SAME inbound_result as
+ * inbound (empty replies).
  */
 export interface DaemonChannelSteerRequest {
   type: "steer";
   id: string;
   taskId: string;
   text: string;
+  /** "guide" (default) or "interrupt"; absence keeps the old soft-steer behavior. */
+  requestedDelivery?: "guide" | "interrupt";
 }
 
 export type DaemonChannelClientMessage =

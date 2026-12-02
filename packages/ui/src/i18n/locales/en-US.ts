@@ -6598,7 +6598,7 @@ const enUS: Record<string, string> = {
   "chat.composer.interruptPicker.title": "Send while this turn is running",
   "chat.composer.interruptPicker.interrupt": "⚡ Cut and continue",
   "chat.composer.interruptPicker.interruptDescription":
-    "Ends the current model step and continues in the same turn. A running tool batch finishes first.",
+    "Cuts whatever is running now — the model step, or a running tool or command — and continues in the same turn with your message.",
   "chat.composer.interruptPicker.steer": "⏳ Soft steer",
   "chat.composer.interruptPicker.steerDescription":
     "Delivered when the current step finishes (the running edit, search or command), then the same turn continues with it. If it cannot be delivered, it stays queued.",

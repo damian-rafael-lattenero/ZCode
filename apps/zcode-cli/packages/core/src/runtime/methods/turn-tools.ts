@@ -8,6 +8,7 @@ import type {
   ToolExecutionResult,
 } from "../deps.js";
 import {
+  createToolBatchInterruptedError,
   emitStreamingToolLedgerUpdate,
   throwIfTurnAborted,
   toRecordInput,
@@ -32,6 +33,7 @@ import {
 import type { ToolCallInput } from "../../agent/message-history.js";
 import { settleToolResults, type ToolResultPart } from "./tool-result-settlement.js";
 import { withUserStoppedToolResultContent } from "./interrupt-marker.js";
+import { linkAbortSignal } from "../../tool/executor/timeout.js";
 
 export async function executeToolCallsForModelStep(
   this: AgentRuntimeInternal,
@@ -146,90 +148,111 @@ export async function executeToolCallsForModelStep(
       pendingToolCalls.length === coreToolCalls.length
         ? schedule
         : await this.scheduleTools(pendingToolCalls);
-    const scheduledEvents = await this.emitToolScheduledEvents(
-      pendingToolCalls,
-      pendingSchedule,
-      options.assistantMessageId,
-      options.modelTraceContext,
-    );
-    state.events.push(...scheduledEvents);
-    for (const toolCall of pendingToolCalls) {
-      await emitStreamingToolLedgerUpdate(this, state.events, options.modelTraceContext, {
-        assistantMessageId: options.assistantMessageId,
-        toolCall,
-        status: "tool_queued",
-        input: toolParts.get(toolCall.id)?.input,
-      });
-    }
+    // U1 extension (2026-12-02): the running tool batch is a steerable step. A hard
+    // steer aborts THIS controller — never the turn signal — so every running or
+    // not-yet-started call settles as a cancelled ToolExecutionResult through the
+    // executor's existing cancellation path; the boundary below then drains the guide
+    // and continues the same turn. The controller is linked to the turn signal, so Stop
+    // still cancels the batch exactly as before. It is cleared before settlement: a
+    // steer that lands during settlement latches for the next execution instead.
+    const toolBatchController = new AbortController();
+    const unlinkToolBatchAbort = linkAbortSignal(state.turnAbortSignal, toolBatchController);
+    this.activeToolBatchController = toolBatchController;
+    try {
+      if (this.consumePendingStepInterrupt(state.activeTurn)) {
+        toolBatchController.abort(createToolBatchInterruptedError());
+      }
+      const scheduledEvents = await this.emitToolScheduledEvents(
+        pendingToolCalls,
+        pendingSchedule,
+        options.assistantMessageId,
+        options.modelTraceContext,
+      );
+      state.events.push(...scheduledEvents);
+      for (const toolCall of pendingToolCalls) {
+        await emitStreamingToolLedgerUpdate(this, state.events, options.modelTraceContext, {
+          assistantMessageId: options.assistantMessageId,
+          toolCall,
+          status: "tool_queued",
+          input: toolParts.get(toolCall.id)?.input,
+        });
+      }
 
-    this.logger?.debug("Executing tools", {
-      streamedToolCallCount: streamedResultsById.size,
-      toolCallCount: pendingToolCalls.length,
-      tools: pendingToolCalls.map((tc) => tc.name),
-    });
-    const execution = await this.executeTools(pendingToolCalls, pendingSchedule, {
-      pluginDiscoveryUi: state.pluginDiscoveryUi,
-      automationTurn: isAutomationMutationRestrictedTurn(state),
-      automationId: state.automationId,
-      offPeakTurn: isOffPeakCreateRestrictedTurn(state),
-      signal: state.turnAbortSignal,
-      traceContext: options.modelTraceContext,
-      subagentModelOverride: state.subagentModelOverride,
-      model: state.model,
-      toolSearch: options.toolSearch,
-      responseId: options.assistantMessageId,
-      onBatchStart: async (toolCallIds) => {
-        // 已取消的 batch 仍由 executor 返回 cancelled results，但不能把从未进入
-        // handler 的 tool parts 误标记为 running。
-        if (state.turnAbortSignal?.aborted) return;
-        for (const toolCallId of toolCallIds) {
-          const toolCall = toolCallById.get(toolCallId as ToolCallId);
-          if (!toolCall) continue;
-          const persisted = toolParts.get(toolCall.id);
-          if (!persisted) continue;
-          persisted.startedAt = Date.now();
-          const projectedToolName = projectToolNameForNonEmptyBoundary(toolCall.name);
-          await this.persistPart(
-            {
-              id: persisted.partID,
-              sessionID: this.sessionId,
-              messageID: options.assistantMessageId,
-              type: "tool",
-              callID: toolCall.id,
-              ...(toolCall.blockIndex !== undefined ? { blockIndex: toolCall.blockIndex } : {}),
-              tool: projectedToolName.toolName,
-              metadata: {
-                ...projectedToolName.metadata,
-                ...(toolCall.modelCallWrapper
-                  ? { modelCallWrapper: toolCall.modelCallWrapper }
-                  : {}),
-              },
-              state: {
-                status: "running",
-                input: persisted.input,
-                title: projectedToolName.toolName,
-                metadata:
-                  mcpToolPartMetadata(this.registry.getMetadata(toolCall.name)?.mcpPresentation) ??
-                  {},
-                time: {
-                  start: persisted.startedAt,
+      this.logger?.debug("Executing tools", {
+        streamedToolCallCount: streamedResultsById.size,
+        toolCallCount: pendingToolCalls.length,
+        tools: pendingToolCalls.map((tc) => tc.name),
+      });
+      const execution = await this.executeTools(pendingToolCalls, pendingSchedule, {
+        pluginDiscoveryUi: state.pluginDiscoveryUi,
+        automationTurn: isAutomationMutationRestrictedTurn(state),
+        automationId: state.automationId,
+        offPeakTurn: isOffPeakCreateRestrictedTurn(state),
+        signal: toolBatchController.signal,
+        traceContext: options.modelTraceContext,
+        subagentModelOverride: state.subagentModelOverride,
+        model: state.model,
+        toolSearch: options.toolSearch,
+        responseId: options.assistantMessageId,
+        onBatchStart: async (toolCallIds) => {
+          // 已取消的 batch 仍由 executor 返回 cancelled results，但不能把从未进入
+          // handler 的 tool parts 误标记为 running。
+          if (state.turnAbortSignal?.aborted || toolBatchController.signal.aborted) return;
+          for (const toolCallId of toolCallIds) {
+            const toolCall = toolCallById.get(toolCallId as ToolCallId);
+            if (!toolCall) continue;
+            const persisted = toolParts.get(toolCall.id);
+            if (!persisted) continue;
+            persisted.startedAt = Date.now();
+            const projectedToolName = projectToolNameForNonEmptyBoundary(toolCall.name);
+            await this.persistPart(
+              {
+                id: persisted.partID,
+                sessionID: this.sessionId,
+                messageID: options.assistantMessageId,
+                type: "tool",
+                callID: toolCall.id,
+                ...(toolCall.blockIndex !== undefined ? { blockIndex: toolCall.blockIndex } : {}),
+                tool: projectedToolName.toolName,
+                metadata: {
+                  ...projectedToolName.metadata,
+                  ...(toolCall.modelCallWrapper
+                    ? { modelCallWrapper: toolCall.modelCallWrapper }
+                    : {}),
+                },
+                state: {
+                  status: "running",
+                  input: persisted.input,
+                  title: projectedToolName.toolName,
+                  metadata:
+                    mcpToolPartMetadata(
+                      this.registry.getMetadata(toolCall.name)?.mcpPresentation,
+                    ) ?? {},
+                  time: {
+                    start: persisted.startedAt,
+                  },
                 },
               },
-            },
-            options.modelTraceContext,
-          );
-          await emitStreamingToolLedgerUpdate(this, state.events, options.modelTraceContext, {
-            assistantMessageId: options.assistantMessageId,
-            toolCall,
-            status: "tool_started",
-            input: persisted.input,
-            startedAt: new Date(persisted.startedAt),
-          });
-        }
-      },
-    });
-    pendingExecutionResults = execution.results;
-    state.events.push(...execution.events);
+              options.modelTraceContext,
+            );
+            await emitStreamingToolLedgerUpdate(this, state.events, options.modelTraceContext, {
+              assistantMessageId: options.assistantMessageId,
+              toolCall,
+              status: "tool_started",
+              input: persisted.input,
+              startedAt: new Date(persisted.startedAt),
+            });
+          }
+        },
+      });
+      pendingExecutionResults = execution.results;
+      state.events.push(...execution.events);
+    } finally {
+      if (this.activeToolBatchController === toolBatchController) {
+        this.activeToolBatchController = undefined;
+      }
+      unlinkToolBatchAbort();
+    }
   }
   const resultById = new Map<string, ToolExecutionResult>();
   for (const streamed of streamedResultsById.values()) {

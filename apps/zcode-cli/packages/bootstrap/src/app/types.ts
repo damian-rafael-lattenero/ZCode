@@ -320,8 +320,8 @@ export type SendInputOptions = SubmitPromptOptions & {
   requireIdle?: boolean;
   expectedTurnId?: TurnId;
   commandKind?: "sendText" | "sendGoalCommand" | "compact";
-  /** U1: cut the current model step and continue the same turn with this input. */
-  interruptCurrentModelStep?: boolean;
+  /** U1: cut the running step (model request/stream or tool batch) and continue the same turn. */
+  interruptCurrentStep?: boolean;
 };
 
 export interface UserPromptInput {

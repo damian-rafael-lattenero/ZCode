@@ -332,6 +332,11 @@ export function createDaemonLocalChannel(
     "control:stop",
     "control:stopAll",
     "control:compact",
+    // STEER DELIVERY (additive, 2026-12-02): the steer frame accepts
+    // requestedDelivery "guide" | "interrupt". "interrupt" cuts the running step
+    // (model generation or the running tool/command) and continues the same turn.
+    // Clients gate the hard-steer button on this capability.
+    "steer:interrupt",
     "respond",
   ];
 
@@ -1085,15 +1090,16 @@ export function createDaemonLocalChannel(
   }
 
   /**
-   * STEER (additive, 2026-10-30): redirect the turn IN PROGRESS — the `steer`
-   * frame {taskId, text} sends the text to the task service with delivery "guide"
-   * (requestedDelivery=guide in the v4 sendText payload), and the CLI
-   * admission injects it INSIDE the running turn (turn.steerQueued →
-   * turn.steerDrained at the next tool boundary). Idle → the CLI
-   * starts a normal turn with the same text (the guide is not lost). The
-   * ACK is the SAME inbound_result as inbound (empty replies) — the
-   * turn's fate is told by the STREAM, not by the ack. The failure travels AS AN
-   * ERROR (unknown task, no target) — never a lying ok.
+   * STEER (additive, 2026-10-30; delivery 2026-12-02): redirect the turn IN PROGRESS —
+   * the `steer` frame {taskId, text, requestedDelivery?} sends the text to the task
+   * service. "guide" (the default, so older clients keep the old behavior) injects it at
+   * the next boundary INSIDE the running turn; "interrupt" cuts whatever is running (the
+   * model step or the tool/command) and continues the same turn with it. This daemon
+   * advertises `steer:interrupt` so a client never sends it blind. Idle → the CLI starts
+   * a normal turn with the same text (the guide is not lost). The ACK is the SAME
+   * inbound_result as inbound (empty replies) — the turn's fate is told by the STREAM,
+   * not by the ack. The failure travels AS AN ERROR (unknown task, no target) — never a
+   * lying ok.
    */
   function handleSteerRequest(
     connection: DaemonConnection,
@@ -1108,6 +1114,21 @@ export function createDaemonLocalChannel(
       });
       return;
     }
+    // The frame is untrusted JSON: parse the delivery once, defaulting to the old
+    // soft-steer behavior, and refuse unknown values instead of guessing.
+    const rawDelivery: unknown =
+      (message as { requestedDelivery?: unknown }).requestedDelivery ?? "guide";
+    const requestedDelivery =
+      rawDelivery === "interrupt" ? "interrupt" : rawDelivery === "guide" ? "guide" : undefined;
+    if (requestedDelivery === undefined) {
+      sendError(connection, connection.socket, {
+        type: "error",
+        id: message.id,
+        code: "bad_request",
+        message: "steer requestedDelivery must be guide or interrupt",
+      });
+      return;
+    }
     void deps.zcodeTaskService
       .sendPrompt({
         taskId: message.taskId,
@@ -1115,7 +1136,7 @@ export function createDaemonLocalChannel(
         content: message.text,
         clientId: connection.clientId ?? "daemon-channel",
         clientLabel: "daemon-channel-steer",
-        requestedDelivery: "guide",
+        requestedDelivery,
       })
       .then(() => {
         send(connection.socket, {

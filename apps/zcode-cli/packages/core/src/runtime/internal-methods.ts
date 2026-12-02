@@ -122,8 +122,13 @@ export interface AgentRuntimeCoreMethods {
   getActiveTurnInfo(): ActiveTurnInfo | undefined;
   enqueueDeferredInput(input: string | TurnSteerInput): Promise<TurnSteerResult>;
   steerTurn(input: string | TurnSteerInput): Promise<TurnSteerResult>;
-  /** U1: abort the current model step (same turn continues with the pending guide). */
-  interruptActiveModelStep(): boolean;
+  /** U1: cut the running step (model request/stream or tool batch); the same turn continues. */
+  interruptActiveStep(): boolean;
+  /**
+   * Consumes a between-boundaries hard steer latch at the registration of a model step or
+   * a tool batch; true means a guide is still waiting and the execution must cut itself.
+   */
+  consumePendingStepInterrupt(activeTurn: ActiveTurnSteeringState | undefined): boolean;
   beginActiveTurn(
     turnId: TurnId,
     traceContext: TraceContext,

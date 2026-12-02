@@ -6,9 +6,10 @@ import type {
 } from "@zcode/shared/zcode-protocol-v4";
 
 /**
- * Busy-composer delivery choice: cut the current model step now (interrupt), or steer
- * softly — deliver at the next natural model-step boundary so the running edit, search
- * or command finishes first and the SAME turn continues with the message (guide).
+ * Busy-composer delivery choice: cut whatever is running now — the model step, or a
+ * running tool or command (interrupt) — or steer softly and deliver at the next natural
+ * boundary so the running edit, search or command finishes first and the SAME turn
+ * continues with the message (guide).
  */
 export type ComposerInterruptDelivery = "interrupt" | "guide";
 

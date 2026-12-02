@@ -40,7 +40,6 @@ const forkTestFiles = [
   "packages/ui/test/v4ConversationStatusPanelGitReview.test.ts",
   "packages/ui/test/v4ConversationStatusPanelPlacement.test.ts",
   "packages/ui/test/v4ConversationTurnRenderUnits.test.ts",
-  "packages/ui/test/v4BackgroundTurnButton.test.ts",
   "packages/ui/test/v4ToolBackgroundButton.test.ts",
   "packages/ui/test/v4ComposerInterruptPicker.test.ts",
   "packages/ui/test/v4PlanToggleHooks.test.ts",

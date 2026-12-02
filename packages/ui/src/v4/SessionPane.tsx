@@ -3292,34 +3292,6 @@ export function SessionPane({
     [dispatchCommand, sessionId],
   );
 
-  // Whole-turn demotion: the pill reads the primary turn from the authoritative snapshot at
-  // click time and carries its observed execution id, so Stop's identity guard applies here
-  // too. A missing observation sends an empty payload rather than an invented id; nothing is
-  // optimistically removed — the detached turn reappears through the normal projection.
-  const handleBackgroundTurn = useCallback(() => {
-    const current = snapshotRef.current;
-    if (!sessionId) return;
-    const turnWork = (current?.control.activeWorks ?? []).find(
-      (work) => work.kind === "primaryTurn",
-    );
-    if (!turnWork) {
-      logger.lifecycle.info("[v4-pane] backgroundTurn 命令被跳过（无可 demote 的 primaryTurn）");
-      return;
-    }
-    const foregroundExecutionId = turnWork.foregroundExecutionId;
-    logger.lifecycle.info("[v4-pane] backgroundTurn 命令发出", {
-      sessionId,
-      foregroundExecutionId: foregroundExecutionId ?? "",
-    });
-    void dispatchCommand(
-      "backgroundTurn",
-      foregroundExecutionId ? { expectedForegroundExecutionId: foregroundExecutionId } : {},
-      sessionId,
-    ).catch((error) => {
-      logger.lifecycle.warn(`[v4-pane] backgroundTurn 失败: ${String(error)}`);
-    });
-  }, [dispatchCommand, sessionId]);
-
   const pendingSubagentStopsRef = useRef(
     new Map<
       string,
@@ -3468,8 +3440,8 @@ export function SessionPane({
         runtimeReady && onOpenWorkflowArtifact ? handleOpenWorkflowArtifact : undefined,
       onCancelBackgroundWork: readOnly || !runtimeReady ? undefined : handleCancelBackgroundWork,
       // Single-tool background demotion: absence removes the pill entirely (read-only,
-      // runtime not ready). The whole-turn entry lives on the timeline, gated by the
-      // authoritative primaryTurn fact projected below.
+      // runtime not ready). No turn-level entry: the detached turn keeps the session's only
+      // turn slot, so the generic turn pill is deliberately not offered (owner verdict).
       onBackgroundToolCall: readOnly || !runtimeReady ? undefined : handleBackgroundToolCall,
       // Resume 进入会话上下文的唯一供给点；灰度与只读两道门都在 resolveWorkflowResumeHandler 里，
       // 断在这里等于工具卡页脚与摘要卡的按钮一起消失。
@@ -7185,10 +7157,6 @@ export function SessionPane({
                         : undefined
                     }
                     onEdit={editActionsEnabled ? composerEdit.beginUserQueryEdit : undefined}
-                    onBackgroundTurn={handleBackgroundTurn}
-                    canBackgroundTurn={(timelineSnapshot?.control.activeWorks ?? []).some(
-                      (work) => work.kind === "primaryTurn",
-                    )}
                     canLoadOlder={
                       !state.editPresentation && timelineSnapshot
                         ? hasOlderRows(timelineSnapshot)

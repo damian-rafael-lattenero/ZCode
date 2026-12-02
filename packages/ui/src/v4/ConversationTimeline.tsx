@@ -41,10 +41,6 @@ import {
   type PluginUiRowPinResolver,
 } from "@/plugin-ui/index.js";
 import { ConversationPendingGuideList } from "@/v4/ConversationPendingGuideList.js";
-import {
-  shouldShowTimelineBackgroundTurn,
-  TimelineBackgroundTurnButton,
-} from "@/ToolCallBlocks/ToolBackgroundButton.js";
 import type { AssistantFeedbackHandler, UserInputEditHandler } from "@/v4/ConversationRowView.js";
 import { ConversationTurnNavigator } from "@/v4/ConversationTurnNavigator.js";
 import { syncConversationShareSelectionPanelLayout } from "@/v4/conversationShareSelectionPanelLayout.js";
@@ -299,10 +295,6 @@ export interface ConversationTimelineProps {
   onRetry?: (target: ConversationRowTarget) => void;
   onFeedbackChange?: AssistantFeedbackHandler;
   onEdit?: UserInputEditHandler;
-  /** 把当前运行中的 primaryTurn 整体 demote 为后台；不中断执行，结果仍会回流。 */
-  onBackgroundTurn?: () => void;
-  /** 宿主投影确认存在 primaryTurn；这是整轮后台按钮的唯一可见性事实。 */
-  canBackgroundTurn?: boolean;
   /** 还有更早历史可拉（窗口首行 > 全序首行）。 */
   canLoadOlder?: boolean;
   /** loadOlder 在途，抑制重复触发。 */
@@ -404,8 +396,6 @@ function ConversationTimelineImpl({
   onRetry,
   onFeedbackChange,
   onEdit,
-  onBackgroundTurn,
-  canBackgroundTurn = false,
   canLoadOlder = false,
   loadingOlder = false,
   onLoadOlder,
@@ -2202,15 +2192,6 @@ function ConversationTimelineImpl({
                       liveUnitIndex === 0
                     }
                   />
-                </div>
-              ) : null}
-              {shouldShowTimelineBackgroundTurn(canBackgroundTurn, onBackgroundTurn) ? (
-                <div
-                  data-v4-timeline-content-column="true"
-                  className={cn("relative mx-auto w-full shrink-0", contentWidthClassName)}
-                >
-                  {/* 整轮后台入口贴着实况尾部出现；宿主投影仍是唯一可见性事实。 */}
-                  <TimelineBackgroundTurnButton onClick={onBackgroundTurn} />
                 </div>
               ) : null}
               {pendingGuides.length > 0 ? (

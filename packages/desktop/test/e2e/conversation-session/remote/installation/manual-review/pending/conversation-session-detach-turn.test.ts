@@ -1,6 +1,6 @@
 // catalog DT01（backgroundTurnDemotion 主链路）+ DT06（backgroundTurnCompletionIsBackgroundResult）。
 // 证据层 L3 pending：controlled-stream 让首轮停在 mid-flight（部分正文已流出、轮未收口）→
-// 点时间线「Go to background」→ turn 不中断、session 前台收口（composer 可输入、无 running 相位）、
+// 点 Composer「转入后台」→ turn 不中断、session 前台收口（composer 可输入、无 running 相位）、
 // Task Island 出现 detached 行、sidebar 行以 hasBackgroundWork 保持 active 排序 →
 // 释放受控流让轮自然完成 → backgroundResult wake 以独立 product turn 回到时间线
 // （无可见 user trigger row），未选中会话出现 unread 徽标。
@@ -10,7 +10,7 @@ import {
   TID_CHAT_SUMMARY_PANEL,
   TID_CONVERSATION_SECTION,
   TID_TASK_ITEM,
-  TID_V4_TIMELINE_BACKGROUND_TURN,
+  TID_V4_COMPOSER_BACKGROUND_TURN,
   TID_V4_COMPOSER_BACKGROUND_WORK_TRIGGER,
   testId,
 } from "@zcode/shared/test-ids";
@@ -97,9 +97,9 @@ describe("DT01/DT06 转入后台：demote 主链路与 backgroundResult 独立�
     expect(mainSessionId).not.toBe(peerSessionId);
 
     // ── 阶段 C：点「转入后台」→ DT01 主链路断言 ──
-    await clickTestIdByDom(TID_V4_TIMELINE_BACKGROUND_TURN, {
+    await clickTestIdByDom(TID_V4_COMPOSER_BACKGROUND_TURN, {
       timeout: 30000,
-      timeoutMsg: "时间线「Go to background」按钮没有出现或不可点击（mid-flight primaryTurn 缺席？）",
+      timeoutMsg: "Composer「转入后台」按钮没有出现或不可点击（mid-flight primaryTurn 缺席？）",
     });
     const demoteAck = await waitForLatestV4CommandAck("backgroundTurn", 30000);
     expect(demoteAck.status).toBe("accepted");
@@ -188,11 +188,11 @@ describe("DT01/DT06 转入后台：demote 主链路与 backgroundResult 独立�
   });
 });
 
-/** 时间线「Go to background」按钮是否仍在 DOM（demote 后应随 primaryTurn 消失）。 */
+/** Composer「转入后台」按钮是否仍在 DOM（demote 后应随 primaryTurn 消失）。 */
 function hasComposerBackgroundTurnButton(): Promise<boolean> {
   return browser.execute(
     (buttonTestId) => Boolean(document.querySelector(`[data-testid="${buttonTestId}"]`)),
-    TID_V4_TIMELINE_BACKGROUND_TURN,
+    TID_V4_COMPOSER_BACKGROUND_TURN,
   );
 }
 

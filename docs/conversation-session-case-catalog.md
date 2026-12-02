@@ -6242,19 +6242,34 @@ ensureReady/restart 必须拒绝，原实例不关闭且 generation 不变；正
 
 ## DT. 转入后台（Foreground→Background Turn，2026-11-04 accepted）
 
-**2026-12-02 owner decision: whole-turn entry restored.** The labeled timeline pill
-(`v4-timeline-background-turn`, "Go to background") is visible again whenever the
-authoritative projection contains a `primaryTurn`; it dispatches `backgroundTurn` with the
-observed `expectedForegroundExecutionId`. The phone live card restores its general
-`🌙 Go to background` / `bgd:<sid>` row. All per-tool and per-agent entries remain.
+**2026-11-05 修订（owner verdict）：UI 入口退役。** BT 落地后 owner 明确拒绝通用 affordance
+（「ese go to background GENERICO NO DEBERIA ESTAR AHI」）：composer 图标与 timeline pill
+已删除——运行中的 turn 没有任何可见的 backgroundTurn 入口，唯一入口是运行中 Bash 卡下方的
+"Go to background"（BT）。`backgroundTurn` 命令与 runtime/projection 机制保留（协议能力，
+无 UI 入口；Task Island detached 分区与 settle 逻辑照旧，服务任何未来 demote 路径）。
+点按 composer 按钮的 DT01/DT05–DT08 pending E2E 入口已消失——那些 pending spec 视为
+obsolete，除非未来恢复 turn 级入口，不再 replay。
 
-The 2026-11-17 drill's fixes are unchanged: `onBackgroundTurnDemoted` first closes the open
-text/reasoning rows (`closeStreamingRows("complete")`), and queue run-now renders only when
-`availability.sendQueuedNow` allows it. `backgroundTurnHoldsQueueDrain` still owns the
-session's turn slot until the detached turn settles, so typed input follows the existing
-guide/queue routing. The `backgroundTurn` protocol, runtime, facade, Task Island and phone
-daemon channel remain the same. DT01/DT05–DT08 pending E2E cases are reactivated with the
-timeline pill as their entry; they are no longer obsolete.
+**2026-11-17 复裁（owner drill）：BT 2.0 的 timeline pill 撤回 + demote 定稿前台流。**
+2026-11-16 的 BT 2.0 把 turn 级 pill 重新挂回 live tail（`v4-timeline-background-turn`），
+owner 当日实测 thinking 阶段的 demote：thinking 一直转圈，随后输入只得到「Steer」而点了
+没有反应。两个根因分别修掉：
+1. 投影：demote 后 `isRunning()` 转 false，该 turn 的流式事件被拒收，未定稿的 text/reasoning
+   行永远等不到自己的 close。`onBackgroundTurnDemoted` 现在先 `closeStreamingRows("complete")`
+   再封 header（剩余内容只经 backgroundResult 回来）。
+2. 入口：turn 级 pill 从桌面撤除（回到 2026-11-05 裁决）——`backgroundTurnHoldsQueueDrain`
+   让 detached turn 占住唯一 turn 名额，输入只能排队且 phase 已 completed 时
+   `sendQueuedNow` 必被拒（`guard.sendQueuedNowRequiresRunning`），入口本身只是陷阱。
+   队列面板的 "Steer"/run-now 现在按 availability 渲染，不再给点了没反应的按钮。
+`backgroundTurn` 协议、runtime、facade、Task Island 与手机 daemon channel 全部不变。
+
+**2026-12-02 owner correction: the general entry stays out.** A same-day restoration of the
+whole-turn timeline pill (`v4-timeline-background-turn`) was removed again, and the docs
+claiming a phone `🌙 Go to background` row were withdrawn: the general/whole-session control
+must not exist. Background is per tool call (`v4-tool-background-<toolCallId>`) and per open
+agent lane only. `backgroundTurn` command/runtime/projection, Task Island and the phone
+daemon channel remain as protocol capability with no general UI entry; DT01/DT05–DT08
+pending specs stay obsolete.
 
 owner 2026-11-04 裁决：运行中的 primary turn 可由用户主动转入 background（demote），解除
 completion gate，让用户立即继续其他工作；turn 本身不得中断。该裁决取代 background matrix

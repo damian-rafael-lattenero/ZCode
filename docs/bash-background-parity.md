@@ -109,32 +109,29 @@ BGV01–BGV06 验收见 [后台 Bash 输出详情](background-bash-output-detail
   under running Agent/Task cards, not only under running Bash cards. The pill lives in
   the shared `ToolBackgroundButton` component so both renderers use one gate
   (`raw.v4Status === "running"`, not already backgrounded, not office mode).
-- Turn-level: **no desktop entry** (owner verdict 2026-11-05, reconfirmed 2026-11-17 after
-  a live drill). The 2026-11-16 pill under the live "Working" indicator
-  (`v4-timeline-background-turn`) was removed: `backgroundTurnHoldsQueueDrain` keeps the
-  session's only turn slot until the detached turn settles, so the pill opened a session
-  state the composer could not use (typed input became a queue item, and the queue's
-  "Steer"/run-now is refused while the phase is completed). The same drill exposed a
-  projection defect that is fixed: demote now seals the open text/reasoning rows
-  (`closeStreamingRows`), because the demoted turn's stream is refused afterwards — a
-  demote during the thinking phase used to leave the reasoning row `streaming` forever.
-  The `backgroundTurn` command/runtime/projection stay (phone daemon channel, Task Island
-  detached lane, `cancelBackgroundWork`); the desktop hands single tool calls to the
-  background instead.
+- Turn-level: the whole-turn timeline pill (`v4-timeline-background-turn`, "Go to
+  background") is restored by the owner's 2026-12-02 decision. It is visible whenever the
+  authoritative projection contains a `primaryTurn`, dispatches `backgroundTurn` with the
+  observed `expectedForegroundExecutionId`, and never aborts or optimistically removes the
+  turn. The 2026-11-16 drill's two defects remain fixed: demote seals the open
+  text/reasoning rows (`closeStreamingRows`), and the queue's run-now entry is offered only
+  when `availability.sendQueuedNow` allows it. `backgroundTurnHoldsQueueDrain` still owns
+  the session's turn slot until the detached turn settles, so typed input follows the
+  existing guide/queue routing while the detached turn runs.
 - Phone: the daemon channel exposes the additive query
   `{"kind":"backgroundToolCall","taskId":…,"toolCallId":…}` (same wire shape as
-  `backgroundTurn` but naming the tool call). The bot's live card rendered the turn row
-  plus one `🌙 <agent>` row per open dispatch lane; the tap answers success
-  (`{backgrounded:[toolCallId]}`), an honest noop, or the host's error verbatim.
-  (The generic turn row was removed in BT 3.0 below; only the per-lane rows remain.)
+  `backgroundTurn` but naming the tool call). The bot's live card renders one whole-turn
+  `🌙 Go to background` row (`bgd:<sid>`) followed by one `🌙 <agent>` row per open
+  dispatch lane; each tap answers success, an honest noop, or the host's error verbatim.
 
 ### 2026-11-17 — Per-section background and the interrupt picker (BT 3.0)
 
-Owner verdict: background is **per section, never the whole conversation**. The generic
-turn-level affordance is gone from every surface (the desktop entry was removed in
-`259514cc`; the phone's `bgd:` live-card row is removed in this batch — the route and
-`ChannelQuery.BackgroundTurn` stay for old cards). While the model thinks or writes, the
-composer offers **⚡ Cut and continue / ⏳ Soft steer** instead of parking the turn.
+The 2026-11-17 verdict made background **per section** and removed the generic turn-level
+affordance from every surface. The 2026-12-02 owner decision restores the whole-turn
+timeline and phone entries while keeping every per-tool/per-lane control; this section's
+interrupt-picker and read-only tool-detach contracts are unchanged. While the model thinks
+or writes, the composer still offers **⚡ Cut and continue / ⏳ Soft steer**, now alongside
+the restored whole-turn pill.
 
 - **Interrupt (⚡)**: `sendText.requestedDelivery: "interrupt"`. Admission enqueues the
   text as an in-turn guide FIRST, then aborts a step-scoped `AbortController`
@@ -170,8 +167,8 @@ composer offers **⚡ Cut and continue / ⏳ Soft steer** instead of parking the
 - **Task Island**: `backgroundWorks.kind` gains the honest `"tool"` value with its own
   Tools section and per-row side tab; the tab reads the bounded `liveDetail` tail
   (8 KiB, at most 4 updates/s, terminal freeze) that the projection mirrors from the
-  lifecycle events. Turn rows stay elapsed + cancel; there is no live turn view because
-  no UI path creates detached turns anymore.
+  lifecycle events. Turn rows stay elapsed + cancel; a whole-turn demotion creates the
+  detached Turn row again, while tool and subagent demotions keep their own rows.
 
 ## 暂不支持
 

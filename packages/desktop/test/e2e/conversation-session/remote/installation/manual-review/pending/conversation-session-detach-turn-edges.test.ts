@@ -14,7 +14,7 @@
 import {
   TID_CHAT_SUMMARY_PANEL,
   TID_TASK_ITEM,
-  TID_V4_COMPOSER_BACKGROUND_TURN,
+  TID_V4_TIMELINE_BACKGROUND_TURN,
   TID_V4_STOP,
   testId,
 } from "@zcode/shared/test-ids";
@@ -88,7 +88,7 @@ describe("DT 边界：pending permission demote / Task Island cancel / stop 排�
     expect(permSessionId).toBeTruthy();
 
     // pending interaction 不阻止 demote：按钮可见并接受点击。
-    await clickTestIdByDom(TID_V4_COMPOSER_BACKGROUND_TURN, {
+    await clickTestIdByDom(TID_V4_TIMELINE_BACKGROUND_TURN, {
       timeout: 30000,
       timeoutMsg: "pending permission 下「转入后台」按钮没有出现或不可点击（demote 被错误阻止）",
     });
@@ -163,7 +163,7 @@ describe("DT 边界：pending permission demote / Task Island cancel / stop 排�
     );
     await waitForV4TimelineContaining("dt-cancel-streaming", 45000);
 
-    await clickTestIdByDom(TID_V4_COMPOSER_BACKGROUND_TURN, {
+    await clickTestIdByDom(TID_V4_TIMELINE_BACKGROUND_TURN, {
       timeout: 30000,
       timeoutMsg: "DT07「转入后台」按钮没有出现或不可点击",
     });
@@ -223,7 +223,7 @@ describe("DT 边界：pending permission demote / Task Island cancel / stop 排�
     );
     await waitForV4TimelineContaining("dt-stop-exclude-streaming", 45000);
 
-    await clickTestIdByDom(TID_V4_COMPOSER_BACKGROUND_TURN, {
+    await clickTestIdByDom(TID_V4_TIMELINE_BACKGROUND_TURN, {
       timeout: 30000,
       timeoutMsg: "DT08「转入后台」按钮没有出现或不可点击",
     });
@@ -292,7 +292,7 @@ describe("DT 边界：pending permission demote / Task Island cancel / stop 排�
         button.click();
         return true;
       },
-      TID_V4_COMPOSER_BACKGROUND_TURN,
+      TID_V4_TIMELINE_BACKGROUND_TURN,
     );
     expect(doubleClicked).toBe(true);
 

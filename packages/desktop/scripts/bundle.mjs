@@ -296,6 +296,7 @@ function printHelp() {
   --arch, -a <x64|arm64>       目标 CPU 架构，默认 arm64
   --skip-prepare               跳过 prepare:runtime-assets
   --skip-build                 跳过 pnpm build
+  --dir                        只产出未打包的 app 目录：跳过 dmg/zip、块映射与体积审计
   --dry-run                    只打印最终命令，不执行打包
   -h, --help                   查看帮助
 
@@ -327,6 +328,7 @@ function parseArgs(argv) {
     arch: process.env.ZCODE_TARGET_ARCH ?? null,
     skipPrepare: process.env.ZCODE_SKIP_PREPARE === "1",
     skipBuild: process.env.ZCODE_SKIP_BUILD === "1",
+    dirOnly: process.env.ZCODE_BUNDLE_DIR === "1",
     dryRun: false,
     positionals: [],
   };
@@ -355,6 +357,11 @@ function parseArgs(argv) {
 
     if (arg === "--skip-build") {
       options.skipBuild = true;
+      continue;
+    }
+
+    if (arg === "--dir") {
+      options.dirOnly = true;
       continue;
     }
 
@@ -402,6 +409,7 @@ function parseArgs(argv) {
     arch: resolvedArch,
     skipPrepare: options.skipPrepare,
     skipBuild: options.skipBuild,
+    dirOnly: options.dirOnly,
     dryRun: options.dryRun,
   };
 }
@@ -742,7 +750,7 @@ function verifyPackagedRuntimeDependencies(os, arch) {
 }
 
 async function main() {
-  const { os, arch, skipPrepare, skipBuild, dryRun } = parseArgs(process.argv.slice(2));
+  const { os, arch, skipPrepare, skipBuild, dirOnly, dryRun } = parseArgs(process.argv.slice(2));
   const buildArgs = [
     "exec",
     "electron-builder",
@@ -751,9 +759,15 @@ async function main() {
     osBuilderFlagMap[os],
     archBuilderFlagMap[arch],
   ];
+  if (dirOnly) {
+    // The unpacked target: no dmg/zip compression, no blockmaps. The local fork
+    // deploy installs this app directly, so the 223 MB zip + 243 MB dmg it used
+    // to build were never consumed (measured 2026-12-02: artifacts ~90 s).
+    buildArgs.push("--dir");
+  }
 
   console.log(`[bundle] target=${os}/${arch}`);
-  console.log(`[bundle] skipPrepare=${skipPrepare} skipBuild=${skipBuild}`);
+  console.log(`[bundle] skipPrepare=${skipPrepare} skipBuild=${skipBuild} dirOnly=${dirOnly}`);
 
   const { buildEnv, electronBuilderEnv } = createBundleProcessEnvs({
     os,
@@ -772,18 +786,33 @@ async function main() {
   }
 
   if (!skipBuild) {
-    run(pnpmCommand, ["build"], buildEnv);
+    // prepare:runtime-assets already ran above: `build` would run it a SECOND
+    // time (measured 62 s per pass on 2026-12-02). build:no-runtime-assets is
+    // exactly `build` minus that duplicate.
+    run(pnpmCommand, ["build:no-runtime-assets"], buildEnv);
   }
 
   await runTimedAsync("bundle:electron-builder", () =>
     runElectronBuilderWithRetry(buildArgs, electronBuilderEnv),
   );
 
-  await stampMacosUpdateManifests({ outputDir: desktopDistRoot, platform: os });
+  if (!dirOnly) {
+    await stampMacosUpdateManifests({ outputDir: desktopDistRoot, platform: os });
+  }
 
   runTimedSync("bundle:verify-runtime-dependencies", () =>
     verifyPackagedRuntimeDependencies(os, arch),
   );
+
+  if (dirOnly) {
+    // <dist>/<mac-arm64|mac>/<ProductName>.app — the layout resolveAppAsarPath walks.
+    const appBundlePath = resolve(resolveAppAsarPath(os, arch), "..", "..", "..");
+    if (!existsSync(appBundlePath)) {
+      throw new Error(`未找到未打包的 app 产物: ${appBundlePath}`);
+    }
+    console.log(`[bundle] app: ${appBundlePath}`);
+    return;
+  }
 
   const artifactPath = findBuiltArtifact(os, arch);
   runTimedSync("bundle:audit-bundle-size", () =>

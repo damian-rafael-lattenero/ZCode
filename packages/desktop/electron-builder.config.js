@@ -760,9 +760,15 @@ export default {
     await runTimedAsync("afterPack:injectHoistedRuntimeModulesIntoAsar", () =>
       injectHoistedRuntimeModulesIntoAsar(context),
     );
-    await runTimedAsync("afterPack:stripPackagedSourcemapReferences", () =>
-      stripPackagedSourcemapReferences(context),
-    );
+    // The sourcemap cleanup extracts and repacks app.asar (~23 s per pack,
+    // measured 2026-12-02) to strip sourceMappingURL comments from shipped JS.
+    // That is release polish; a local fork build opts out with
+    // ZCODE_SKIP_SOURCEMAP_CLEANUP=1 and keeps the direct packs only.
+    if (process.env.ZCODE_SKIP_SOURCEMAP_CLEANUP !== "1") {
+      await runTimedAsync("afterPack:stripPackagedSourcemapReferences", () =>
+        stripPackagedSourcemapReferences(context),
+      );
+    }
     runTimedSync("afterPack:assertPackagedNativeResourcePolicy", () =>
       assertPackagedNativeResourcePolicy(context),
     );

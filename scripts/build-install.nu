@@ -38,7 +38,74 @@ use lib/fork-ops.nu *
 const MISE: string = "/opt/homebrew/bin/mise"
 const WAITER_LABEL: string = "com.zcode.fork-swap-waiter"
 
-def build-bundle [repo: string]: nothing -> string {
+# The fast local path (`--fast`) skips prepare:runtime-assets while every
+# agent input is older than the last successful build. The stamp lives OUTSIDE
+# the repo: an untracked file in a shared working tree would ride every
+# `git status` of every session.
+const PREPARE_STAMP: string = "~/Library/Caches/zcode-fork/agent-prepare.stamp"
+
+# The authoritative inputs of prepare:agent-bundle — the CLI bundle and the
+# official plugin runtimes. Mirrors the build:desktop-agent inputs in
+# apps/zcode-cli/turbo.json; keep the two lists in sync.
+def agent-prepare-inputs []: nothing -> list<string> {
+    [
+        "apps/zcode-cli/packages"
+        "apps/zcode-cli/scripts"
+        "apps/zcode-cli/dependencies"
+        "apps/zcode-cli/package.json"
+        "apps/zcode-cli/pnpm-lock.yaml"
+        "apps/zcode-cli/pnpm-workspace.yaml"
+        "apps/zcode-cli/skills-lock.json"
+        "packages/shared/src"
+        "packages/provider/src"
+        "packages/provider-node/src/zcode-builtin-release.ts"
+        "packages/model-option-map/src"
+        "config/provider"
+        "scripts/builtin-provider-config.mjs"
+        "scripts/build-desktop-agent-cli.mjs"
+        "scripts/stage-dev-cua-plugin-runtime.mjs"
+        "packages/desktop/scripts/prepare-runtime-assets.mjs"
+        "packages/desktop/scripts/prepare-agent-node-bundle.mjs"
+        "packages/desktop/scripts/stage-agent-bundle.mjs"
+        "packages/desktop/scripts/sharp-package-assets.mjs"
+        "packages/desktop/scripts/koffi-package-assets.mjs"
+        "packages/desktop/scripts/bundled-npm-assets.mjs"
+        "package.json"
+        "pnpm-lock.yaml"
+    ]
+}
+
+# Freshness is EVIDENCE, not a guess: the stamp is written only after a
+# successful bundle, and one file newer than it (outside generated dirs)
+# forces the phase to run again. A failed build leaves the old stamp, so the
+# next attempt rebuilds instead of trusting half-staged assets.
+def prepare-fresh [repo: string]: nothing -> bool {
+    let stamp: path = ($PREPARE_STAMP | path expand)
+    if not ($stamp | path exists) { return false }
+    if (($stamp | path type) != "file") { return false }
+    let roots: list<string> = (agent-prepare-inputs | each {|rel| $repo | path join $rel } | where {|p| ($p | path exists) })
+    if ($roots | is-empty) { return false }
+    let env_files: list<string> = ([".env" ".env.production" ".env.development" ".env.development.local"]
+        | each {|name| $repo | path join $name }
+        | where {|p| ($p | path exists) })
+    let all: list<string> = ($roots | append $env_files)
+    let probe: record = (do {
+        ^find ...$all "(" -name node_modules -o -name dist -o -name out -o -name .turbo -o -name coverage ")" -prune -o -type f -newer $stamp -print
+    } | complete)
+    if $probe.exit_code != 0 { return false }
+    ($probe.stdout | str trim | is-empty)
+}
+
+# Stamp the build START, not its end: a source edited while the build ran must
+# read as newer on the next deploy instead of being silently trusted.
+def stamp-prepare [started: datetime]: nothing -> nothing {
+    let stamp: path = ($PREPARE_STAMP | path expand)
+    mkdir ($stamp | path dirname)
+    let formatted: string = ($started | format date "%Y%m%d%H%M.%S")
+    ^touch -t $formatted $stamp
+}
+
+def build-bundle [repo: string, fast: bool]: nothing -> record<kind: string, path: string> {
     cd $repo
     print "[fork] node/pnpm via mise..."
     ^$MISE install
@@ -51,7 +118,7 @@ def build-bundle [repo: string]: nothing -> string {
     # silence during this stretch — announce on every long phase; the announce
     # never breaks the run).
     print "[fork] pnpm install --frozen-lockfile (node_modules against the lock)..."
-    announce "🚀 Fork ZCode deploy — pnpm install --frozen-lockfile (takes minutes)…"
+    announce "🚀 Fork ZCode deploy — pnpm install --frozen-lockfile (seconds when warm)…"
     # STREAM, never collect (1/12): `| complete` buffers the whole phase and prints
     # it when the child exits — the wave's tee/awk then has nothing to relay and a
     # live build looks frozen. run-live inherits stdout/stderr and still answers the
@@ -62,10 +129,30 @@ def build-bundle [repo: string]: nothing -> string {
     if $install.code != 0 {
         fail "[fork]" $"pnpm install failed \(exit ($install.code)\)"
     }
-    print "[fork] bundle:desktop (ZCODE_ENV=production, no signing)..."
-    announce "🚀 Fork ZCode deploy — bundle:desktop (the long stretch, ~10-15 min)…"
+    # FAST LOCAL PATH (2026-12-02): a full deploy measured 62 s building the
+    # agent bundle TWICE (bundle.mjs ran prepare:runtime-assets, then pnpm build
+    # ran it again — fixed at the source) and 180 s in electron-builder where
+    # ~90 s were the 223 MB zip + 243 MB dmg the local install never reads.
+    # --fast: prepare runs only when an agent input changed (stamp below), and
+    # electron-builder builds the unpacked app that install-app copies directly.
+    let skip_prepare: bool = ($fast and (prepare-fresh $repo))
+    if $skip_prepare {
+        print "[fork] prepare:runtime-assets SKIPPED — no agent input newer than the last successful build"
+    }
+    let mode: string = (if $fast { "fast: app dir only, no dmg/zip" } else { "full: dmg+zip" })
+    print $"[fork] bundle:desktop — ($mode)..."
+    announce $"🚀 Fork ZCode deploy — bundle:desktop \(($mode))…"
+    let started: datetime = (date now)
+    let extra_env: record = (if $fast {
+        {
+            ZCODE_BUNDLE_DIR: "1"
+            ZCODE_SKIP_SOURCEMAP_CLEANUP: "1"
+        }
+    } else {
+        {}
+    } | merge (if $skip_prepare { { ZCODE_SKIP_PREPARE: "1" } } else { {} }))
     let bundle: record = (run-live {
-        with-env {
+        with-env ({
             ZCODE_ENV: "production"
             CSC_IDENTITY_AUTO_DISCOVERY: "false"
             ELECTRON_MIRROR: "https://artifacts.electronjs.org/"
@@ -74,12 +161,24 @@ def build-bundle [repo: string]: nothing -> string {
             # the hard disable in packages/desktop/src/main/index.ts — a live updater
             # would self-swap the fork for the official build.
             ZCODE_AUTO_UPDATE: ""
-        } {
+        } | merge $extra_env) {
             ^$MISE exec -- node scripts/mise-run.mjs pnpm bundle:desktop
         }
     })
     if $bundle.code != 0 {
         fail "[fork]" $"bundle:desktop failed \(exit ($bundle.code)\)"
+    }
+    # Only a SUCCESSFUL bundle stamps freshness; a failure leaves the old stamp
+    # so the next deploy re-runs prepare instead of trusting half-staged assets.
+    stamp-prepare $started
+    if $fast {
+        let apps: list<string> = (glob ($repo | path join "packages/desktop/dist/mac-arm64/*.app"))
+        if ($apps | is-empty) {
+            fail "[fork]" "the build produced no dist/mac-arm64/*.app"
+        }
+        let app: string = ($apps | first)
+        announce $"✅ Fork ZCode deploy — built \(($app | path basename)) (fast)"
+        return { kind: "app", path: $app }
     }
     let zips: table = (ls ($repo | path join "packages/desktop/dist")
         | where name =~ 'ZCode-.*-mac-arm64\.zip$'
@@ -88,7 +187,7 @@ def build-bundle [repo: string]: nothing -> string {
         fail "[fork]" "the build produced no ZCode-*-mac-arm64.zip"
     }
     announce $"✅ Fork ZCode deploy — built \(($zips | first).name | path basename\)"
-    (($zips | first).name)
+    { kind: "zip", path: (($zips | first).name) }
 }
 
 # THE FORCE CLOSE (27/11, the owner's order after the 12:12 modal blocked a
@@ -119,9 +218,12 @@ def quit-zcode []: nothing -> bool {
     not (zcode-running)
 }
 
-def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing {
-    if not (($zip | path type) == "file") {
-        fail "[fork]" $"zip does not exist: ($zip)"
+# One swap for both build products: the zip path stages an extracted .app, the
+# fast path passes dist/mac-arm64/<Product>.app directly. Same guard, same
+# replacement.
+def swap-app [app: string, keep_prev: bool]: nothing -> nothing {
+    if not (($app | path type) == "dir") {
+        fail "[fork]" $"app bundle does not exist: ($app)"
     }
     # THE SWAP NEEDS A CLOSED APP (1/12 incident): swapping under a live process
     # leaves the OLD app running from the replaced bundle while `open -a` only
@@ -130,14 +232,6 @@ def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing
     if (zcode-running) {
         fail "[fork]" "ZCode is still running — the swap refused; quit it (⌘Q) or use --when-quit."
     }
-    let stage: path = ((mktemp -d) | path join "stage")
-    mkdir $stage
-    ^ditto -x -k $zip $stage
-    let apps: list<string> = (glob $"($stage)/ZCode*.app")
-    if ($apps | is-empty) {
-        fail "[fork]" $"no .app inside ($zip)"
-    }
-    let app: string = ($apps | first)
     if $keep_prev and (("/Applications/ZCode.app" | path type) == "dir") {
         rm -rf "/Applications/ZCode.prev.app"
         ^mv "/Applications/ZCode.app" "/Applications/ZCode.prev.app"
@@ -146,6 +240,11 @@ def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing
         rm -rf "/Applications/ZCode.app"
     }
     ^ditto $app "/Applications/ZCode.app"
+}
+
+# Sign, seed and relaunch the swapped bundle. Shared by both install paths so
+# a fast deploy cannot skip a step the full one performs.
+def finalize-install [repo: string]: nothing -> nothing {
     # THE KEYCHAIN LAW (12/11, CORRECTED by the web — hermes-agent #91115):
     # macOS adjudicates keychain access by the item's PARTITION LIST, which
     # accumulates the requesting binaries' CDSHASH — not the designated
@@ -222,6 +321,37 @@ def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing
     print $"[fork] done — running pid ($launched); verify: New tab → App plugins grid shows Diff Ask; bot turn works; /diff works."
 }
 
+def install-zip [repo: string, zip: string, keep_prev: bool]: nothing -> nothing {
+    if not (($zip | path type) == "file") {
+        fail "[fork]" $"zip does not exist: ($zip)"
+    }
+    let stage: path = ((mktemp -d) | path join "stage")
+    mkdir $stage
+    ^ditto -x -k $zip $stage
+    let apps: list<string> = (glob $"($stage)/ZCode*.app")
+    if ($apps | is-empty) {
+        fail "[fork]" $"no .app inside ($zip)"
+    }
+    swap-app ($apps | first) $keep_prev
+    finalize-install $repo
+}
+
+# The fast install: dist/mac-arm64/<Product>.app is the same bundle the zip
+# would carry, without 223 MB of compression on either side.
+def install-app [repo: string, app: string, keep_prev: bool]: nothing -> nothing {
+    swap-app $app $keep_prev
+    finalize-install $repo
+}
+
+# The build result is an ADT by tag: `app` (--fast, unpacked) or `zip` (full).
+def install-built [repo: string, built: record<kind: string, path: string>, keep_prev: bool]: nothing -> nothing {
+    if $built.kind == "app" {
+        install-app $repo $built.path $keep_prev
+    } else {
+        install-zip $repo $built.path $keep_prev
+    }
+}
+
 def arm-waiter [repo: string, zip: string, keep_prev: bool]: nothing -> nothing {
     let waiter: path = ($repo | path join "scripts/build-install-waiter.nu")
     do { ^launchctl remove $WAITER_LABEL } | complete | ignore
@@ -233,9 +363,10 @@ def arm-waiter [repo: string, zip: string, keep_prev: bool]: nothing -> nothing 
 
 def main [
     --keep-prev        # keep the previous build at /Applications/ZCode.prev.app
-    --yes              # unattended: no smoke window, no prompt
-    --quit             # build, then CLOSE ZCode, swap and reopen — the full automatic arc
-    --when-quit        # arm a launchd waiter that swaps the moment the app quits
+    --yes              # unattended: no smoke window and no prompt
+    --quit             # build then CLOSE ZCode and swap and reopen — the full automatic arc
+    --when-quit        # arm a launchd waiter that swaps when the app quits
+    --fast             # local: skip the unchanged agent prepare and build the .app only
     --zip: string      # install this zip instead of building (pair with --when-quit)
 ]: nothing -> nothing {
     let repo: path = ($env.FILE_PWD | path dirname)
@@ -245,8 +376,12 @@ def main [
         fail "[fork]" $"zip does not exist: ($zip)"
     }
 
+    # The waiter installs a ZIP; --when-quit keeps the full artifact even when
+    # --fast was typed, so an armed swap never points at an unpacked dir.
+    let fast_build: bool = ($fast and not $when_quit)
+
     if $when_quit {
-        let built: string = if ($zip | is-empty) { build-bundle $repo } else { $zip }
+        let built: string = if ($zip | is-empty) { (build-bundle $repo false).path } else { $zip }
         arm-waiter $repo $built $keep_prev
         return
     }
@@ -259,23 +394,28 @@ def main [
         return
     }
 
-    let built: string = (build-bundle $repo)
-    print $"[fork] built: ($built)"
+    let built: record<kind: string, path: string> = (build-bundle $repo $fast_build)
+    print $"[fork] built: ($built.path)"
 
     if $quit {
         # THE AUTOMATIC ARC (4/11): the build ran with the app ALIVE (the
         # owner's session kept working the whole build); only now does it
-        # close — the swap is seconds and install-zip reopens and announces.
+        # close — the swap is seconds and install-built reopens and announces.
         # Since 27/11 the close is FORCE (quit-zcode): no quit dialog can
         # block the arc, from the Mac or from the bot. The waiter is now the
         # near-unreachable fallback for an unkillable process only.
         if not (quit-zcode) {
-            arm-waiter $repo $built $keep_prev
-            announce-loud "⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the swap is ARMED — quit the app once and it installs + reopens automatically"
-            print "[fork] force close failed (unkillable process) — swap armed; quit the app once and it installs + reopens"
+            if $built.kind == "zip" {
+                arm-waiter $repo $built.path $keep_prev
+                announce-loud "⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the swap is ARMED — quit the app once and it installs + reopens automatically"
+                print "[fork] force close failed (unkillable process) — swap armed; quit the app once and it installs + reopens"
+            } else {
+                announce-loud $"⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the app dir waits at ($built.path) — quit the app and run --fast --yes"
+                print $"[fork] force close failed (unkillable process) — app dir ready at ($built.path); quit the app and rerun with --fast --yes"
+            }
             return
         }
-        install-zip $repo $built $keep_prev
+        install-built $repo $built $keep_prev
         return
     }
 
@@ -283,19 +423,26 @@ def main [
         if (zcode-running) {
             fail "[fork]" "ZCode is running — quit it first (or use --when-quit)."
         }
-        install-zip $repo $built $keep_prev
+        install-built $repo $built $keep_prev
         return
     }
 
-    let stage: path = ((mktemp -d) | path join "stage")
-    mkdir $stage
-    ^ditto -x -k $built $stage
-    let apps: list<string> = (glob $"($stage)/ZCode*.app")
-    if ($apps | is-empty) {
-        fail "[fork]" $"no .app inside ($built)"
+    # Interactive smoke: an app build launches in place; a zip build is staged
+    # and extracted first (same bundle, one compression round).
+    if $built.kind == "app" {
+        print "[fork] smoke: launching the built app (close it manually when satisfied)..."
+        ^open $built.path
+    } else {
+        let stage: path = ((mktemp -d) | path join "stage")
+        mkdir $stage
+        ^ditto -x -k $built.path $stage
+        let apps: list<string> = (glob $"($stage)/ZCode*.app")
+        if ($apps | is-empty) {
+            fail "[fork]" $"no .app inside ($built.path)"
+        }
+        print "[fork] smoke: launching the built app from staging (close it manually when satisfied)..."
+        ^open ($apps | first)
     }
-    print "[fork] smoke: launching the built app from staging (close it manually when satisfied)..."
-    ^open ($apps | first)
 
     if not ((do { ^test -t 0 } | complete).exit_code == 0) {
         fail "[fork]" "stdin closed (unattended?) — rerun with --yes, or --when-quit to arm the swap on quit"
@@ -309,5 +456,5 @@ def main [
     if (zcode-running) {
         fail "[fork]" "ZCode is running — quit it first (the bot relaunches over the same path)."
     }
-    install-zip $repo $built $keep_prev
+    install-built $repo $built $keep_prev
 }

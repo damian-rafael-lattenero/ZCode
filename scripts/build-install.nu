@@ -83,6 +83,10 @@ def prepare-fresh [repo: string]: nothing -> bool {
     let stamp: path = ($PREPARE_STAMP | path expand)
     if not ($stamp | path exists) { return false }
     if (($stamp | path type) != "file") { return false }
+    # Unchanged inputs are only half the contract: the staged bundle must still
+    # be there (a clean/wipe invalidates freshness even when the clock agrees).
+    let staged: path = ($repo | path join "packages/desktop/bundled-agents/darwin-arm64/glm/zcode.cjs")
+    if not ($staged | path exists) { return false }
     let roots: list<string> = (agent-prepare-inputs | each {|rel| $repo | path join $rel } | where {|p| ($p | path exists) })
     if ($roots | is-empty) { return false }
     let env_files: list<string> = ([".env" ".env.production" ".env.development" ".env.development.local"]

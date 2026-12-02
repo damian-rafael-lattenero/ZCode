@@ -181,7 +181,7 @@ def build-bundle [repo: string, fast: bool]: nothing -> record<kind: string, pat
             fail "[fork]" "the build produced no dist/mac-arm64/*.app"
         }
         let app: string = ($apps | first)
-        announce $"✅ Fork ZCode deploy — built \(($app | path basename)) (fast)"
+        announce $"✅ Fork ZCode deploy — built \(($app | path basename)) \(fast\)"
         return ({ kind: "app", path: $app })
     }
     let zips: table = (ls ($repo | path join "packages/desktop/dist")
@@ -415,7 +415,7 @@ def main [
                 print "[fork] force close failed (unkillable process) — swap armed; quit the app once and it installs + reopens"
             } else {
                 announce-loud $"⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the app dir waits at ($built.path) — quit the app and run --fast --yes"
-                print $"[fork] force close failed (unkillable process) — app dir ready at ($built.path); quit the app and rerun with --fast --yes"
+                print $"[fork] force close failed \(unkillable process\) — app dir ready at ($built.path); quit the app and rerun with --fast --yes"
             }
             return
         }

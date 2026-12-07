@@ -44,6 +44,29 @@ def checked [label: StepLabel, cmd: Work]: nothing -> nothing {
     }
 }
 
+# The openssl.cnf as a value: the one-time certificate request this script has
+# always fed openssl — no prompt, the codeSigning extension that makes macOS
+# trust the identity for codesign, and the identity's name as the CN.
+type ConfigText = string
+
+export def openssl-config [identity: IdentityName]: nothing -> ConfigText {
+    [
+        "[req]"
+        "prompt = no"
+        "distinguished_name = dn"
+        "x509_extensions = ext"
+        ""
+        "[dn]"
+        $"CN = ($identity)"
+        ""
+        "[ext]"
+        "basicConstraints = critical,CA:FALSE"
+        "keyUsage = critical,digitalSignature"
+        "extendedKeyUsage = critical,codeSigning"
+        "subjectKeyIdentifier = hash"
+    ] | str join (char nl)
+}
+
 def main []: nothing -> nothing {
     if (identity-exists) {
         print $"[identity] ($IDENTITY) already present — nothing to do"
@@ -56,21 +79,7 @@ def main []: nothing -> nothing {
     let cert: PemPath = ($WORKDIR | path join "cert.pem")
     let p12: PemPath = ($WORKDIR | path join "identity.p12")
     let cnf: PemPath = ($WORKDIR | path join "openssl.cnf")
-    [
-        "[req]"
-        "prompt = no"
-        "distinguished_name = dn"
-        "x509_extensions = ext"
-        ""
-        "[dn]"
-        $"CN = ($IDENTITY)"
-        ""
-        "[ext]"
-        "basicConstraints = critical,CA:FALSE"
-        "keyUsage = critical,digitalSignature"
-        "extendedKeyUsage = critical,codeSigning"
-        "subjectKeyIdentifier = hash"
-    ] | str join (char nl) | save -f $cnf
+    openssl-config $IDENTITY | save -f $cnf
     checked "openssl req" { ^openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes -keyout $key -out $cert -config $cnf }
     # LEGACY P12 ALGORITHMS: `security import` rejects the modern MAC
     # ("MAC verification failed") — PBE-SHA1-3DES + SHA1 MAC are the shape

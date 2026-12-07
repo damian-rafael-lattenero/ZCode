@@ -284,7 +284,7 @@ def swap-app [app: AppPath, keep_prev: Flag]: nothing -> nothing {
 
 # The designated-requirement anchor of an installed bundle: a real teamid or
 # the local identity is a stable signature; anything else is AD-HOC.
-def dr-anchor [dr: RequirementText]: nothing -> AnchorKind {
+export def dr-anchor [dr: RequirementText]: nothing -> AnchorKind {
     if ($dr | str contains "anchor apple generic") { return "apple teamid" }
     if ($dr | str contains 'certificate leaf = H"') { return "local identity" }
     "AD-HOC"
@@ -400,11 +400,18 @@ def install-built [repo: RepoPath, built: BuildProduct, keep_prev: Flag]: nothin
     }
 }
 
+# The launchd submit argv as a value: `--` ends launchctl's own flags, then
+# the waiter's own `--zip`/optional `--keep-prev`. Exported so the arm's
+# contract is a test, not an eyewitness.
+export def waiter-args [waiter: ScriptPath, zip: SourceZip, keep_prev: Flag]: nothing -> LaunchArgs {
+    let base: LaunchArgs = ["submit" "-l" $WAITER_LABEL "--" $waiter "--zip" $zip]
+    if $keep_prev { $base | append "--keep-prev" } else { $base }
+}
+
 def arm-waiter [repo: RepoPath, zip: SourceZip, keep_prev: Flag]: nothing -> nothing {
     let waiter: ScriptPath = ($repo | path join "scripts/build-install-waiter.nu")
     do { ^launchctl remove $WAITER_LABEL } | complete | ignore
-    let base: LaunchArgs = ["submit" "-l" $WAITER_LABEL "--" $waiter "--zip" $zip]
-    let args: LaunchArgs = if $keep_prev { $base | append "--keep-prev" } else { $base }
+    let args: LaunchArgs = (waiter-args $waiter $zip $keep_prev)
     ^launchctl ...$args
     print $"[fork] armed: swapping ($zip | path basename) the moment the app quits \(⌘Q — the rest is automatic; log: /tmp/fork_install.log\)"
 }

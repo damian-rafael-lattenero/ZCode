@@ -80,6 +80,12 @@ def check-markers [file: AppPath, markers: MarkerList, kind: KindLabel]: nothing
     print $"[verify-deploy] ok: ($kind) carries all markers \(($markers | length)\)"
 }
 
+# The verdict as a value: a live process that STARTED BEFORE the installed
+# bundle is running old code (0 means unknown — never a failure).
+export def predates-bundle [start_epoch: EpochSeconds, bundle_epoch: EpochSeconds]: nothing -> Flag {
+    ($start_epoch > 0) and ($start_epoch < $bundle_epoch)
+}
+
 def main []: nothing -> nothing {
     let repo: RepoPath = ($env.FILE_PWD | path dirname)
     cd $repo
@@ -122,7 +128,7 @@ def main []: nothing -> nothing {
     let start_line: StartLine = (^ps -p $main_pid -o lstart= | str trim | str replace --all --regex '\s+' ' ')
     let start: CommandResult = (do { ^date -j -f "%a %b %d %H:%M:%S %Y" $start_line +%s } | complete)
     let start_epoch: EpochSeconds = if $start.exit_code == 0 { $start.stdout | str trim | into int } else { 0 }
-    if ($start_epoch > 0) and ($start_epoch < $bundle_epoch) {
+    if (predates-bundle $start_epoch $bundle_epoch) {
         fail "[verify-deploy]" $"the running ZCode \(pid ($main_pid), started ($start_line)\) predates the installed bundle — ⌘Q and reopen"
     }
     print $"[verify-deploy] ok: the running app IS the installed build \(pid ($main_pid)\)"

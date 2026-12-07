@@ -41,6 +41,13 @@ def gated [prefix: LogPrefix, what: StepLabel, steps: Work]: nothing -> nothing 
     }
 }
 
+# The release tag as a value: one format, one day, the upstream version.
+type TagDate = string
+
+export def tag-name [version: VersionText, day: TagDate]: nothing -> TagName {
+    $"damian-v($version)-($day)"
+}
+
 def main []: nothing -> nothing {
     let repo: RepoPath = ($env.FILE_PWD | path dirname)
     cd $repo
@@ -76,7 +83,7 @@ def main []: nothing -> nothing {
 
     let merged_pkg: UpstreamPackage = (^git show upstream/main:package.json | from json)
     let merged_version: VersionText = $merged_pkg.version
-    let tag: TagName = $"damian-v($merged_version)-(date now | format date "%Y%m%d")"
+    let tag: TagName = (tag-name $merged_version (date now | format date "%Y%m%d"))
 
     print ""
     print "[fork] merge complete. Next steps:"

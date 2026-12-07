@@ -4,12 +4,16 @@
 # deploy swap the bundle under the still-running app (2026-12-01). The anchored
 # regex is the fix; these rows are the receipt.
 # covers: scripts/lib/fork-ops.nu [parse-zcode-pids, run-live]
+# kind: unit
+# kind: e2e
 use std/assert
 use ../lib/fork-ops.nu [parse-zcode-pids, run-live]
 
+type PsOutput = string
+
 # A real `ps -axo pid=,comm=` slice: padded pid, a Helper path, a zombie, and
 # the one line that counts.
-const PS_SAMPLE: string = "  575 /Applications/ZCode.app/Contents/Frameworks/ZCode Helper (Renderer).app/Contents/MacOS/ZCode Helper (Renderer)
+const PS_SAMPLE: PsOutput = "  575 /Applications/ZCode.app/Contents/Frameworks/ZCode Helper (Renderer).app/Contents/MacOS/ZCode Helper (Renderer)
  3277 ZCode
 12345 <defunct>
  9999 /Applications/ZCode.app/Contents/MacOS/ZCode --flag"

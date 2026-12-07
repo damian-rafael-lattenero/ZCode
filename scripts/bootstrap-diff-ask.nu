@@ -22,21 +22,62 @@
 #
 # Migrated from bootstrap-diff-ask.sh on 2026-11-02.
 
+# aliases: strict
+
 use lib/fork-ops.nu *
 
-const HELPER: string = "/Applications/ZCode.app/Contents/Frameworks/ZCode Helper.app/Contents/MacOS/ZCode Helper"
-const RUNTIME: string = "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs"
-const MARKETPLACE_ID: string = "dev-zcode-diff-ask-5098ef5a"
-const PLUGIN_ID: string = "diff-ask@dev-zcode-diff-ask-5098ef5a"
+# The file's vocabulary: every value's role is in its signature, and no raw
+# scalar, record or list is spelled inline below.
+type HelperPath = string
+type RuntimePath = string
+type MarketplaceId = string
+type PluginId = string
+type RepoOverride = oneof<string, nothing>
+type LocalRepoPath = string
+type HomePath = path
+type Flag = bool
+type LabelText = string
+type MarketplaceSource = string
+type SourceRow = record<label: LabelText, source: MarketplaceSource>
+type ArgText = string
+
+const HELPER: HelperPath = "/Applications/ZCode.app/Contents/Frameworks/ZCode Helper.app/Contents/MacOS/ZCode Helper"
+const RUNTIME: RuntimePath = "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs"
+const MARKETPLACE_ID: MarketplaceId = "dev-zcode-diff-ask-5098ef5a"
+const PLUGIN_ID: PluginId = "diff-ask@dev-zcode-diff-ask-5098ef5a"
+const GITHUB_SLUG: MarketplaceSource = "damian-rafael-lattenero/zcode-diff-ask"
+
+# pure: the local checkout to try first — ZCODE_DIFF_ASK_REPO when it is set
+# (even empty, exactly as the old inline default behaved), else the owner's
+# conventional path under $HOME.
+export def local-repo [override: RepoOverride, home: HomePath]: nothing -> LocalRepoPath {
+    if $override == null {
+        $home | path join "Projects/zcode-diff-ask"
+    } else {
+        $override
+    }
+}
+
+# pure: which marketplace source, and the sentence that says it. A local
+# checkout wins only when marketplace.json is there; the GitHub repo otherwise.
+export def source-row [localRepo: LocalRepoPath, hasManifest: Flag]: nothing -> SourceRow {
+    if $hasManifest {
+        {label: ('local checkout ' + $localRepo), source: $localRepo}
+    } else {
+        {label: ('GitHub (' + $GITHUB_SLUG + ')'), source: $GITHUB_SLUG}
+    }
+}
 
 # The app's own runtime speaks the plugin CLI. ELECTRON_RUN_AS_NODE turns
 # the Helper into a plain Node process (the fork's documented trick).
-def zc [helper: string, runtime: string, ...args: string]: nothing -> nothing {
+# effect: runs the app's bundled runtime
+def zc [helper: HelperPath, runtime: RuntimePath, ...args: ArgText]: nothing -> nothing {
     with-env {ELECTRON_RUN_AS_NODE: "1"} {
         ^$helper $runtime plugins ...$args
     }
 }
 
+# effect: installs the plugin through the app's own CLI
 def main []: nothing -> nothing {
     if not (is-exec $HELPER) {
         fail "[diff-ask]" $"($HELPER) missing — install the fork first \(scripts/build-install.nu\)"
@@ -45,17 +86,14 @@ def main []: nothing -> nothing {
         fail "[diff-ask]" $"($RUNTIME) missing — install the fork first \(scripts/build-install.nu\)"
     }
 
-    let local_repo: string = ($env.ZCODE_DIFF_ASK_REPO? | default ($nu.home-dir | path join "Projects/zcode-diff-ask"))
-    let src: string = if (($local_repo | path join "marketplace.json") | path exists) {
-        print $"[diff-ask] source: local checkout ($local_repo)"
-        $local_repo
-    } else {
-        print "[diff-ask] source: GitHub (damian-rafael-lattenero/zcode-diff-ask)"
-        "damian-rafael-lattenero/zcode-diff-ask"
-    }
+    let override: RepoOverride = $env.ZCODE_DIFF_ASK_REPO?
+    let local_repo: LocalRepoPath = (local-repo $override $nu.home-dir)
+    let hasManifest: Flag = (($local_repo | path join "marketplace.json") | path exists)
+    let row: SourceRow = (source-row $local_repo $hasManifest)
+    print $"[diff-ask] source: ($row.label)"
 
     print $"[diff-ask] marketplace add \(creates or re-binds ($MARKETPLACE_ID))..."
-    zc $HELPER $RUNTIME marketplace add $src
+    zc $HELPER $RUNTIME marketplace add $row.source
 
     print "[diff-ask] marketplace refresh..."
     zc $HELPER $RUNTIME marketplace update $MARKETPLACE_ID

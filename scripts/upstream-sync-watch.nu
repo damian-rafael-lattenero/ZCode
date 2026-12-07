@@ -12,18 +12,30 @@
 
 use lib/fork-ops.nu [announce, log]
 
-const REPO: string = "/Users/lattenero/Projects/ZCode"
-const STATE_PATH: string = "/Users/lattenero/.zcode/fork/upstream-watch.json"
-# The tip at watcher birth: upstream/main == v3.18.2 (already merged into damian).
-const SEED_TIP: string = "fec975905a2abd4c07e35c40d51fa097a2258ec9"
+# The file's vocabulary: every value's role is in its signature, and no raw
+# scalar, record or list is spelled inline below. The type aliases (the
+# owner's 22/11 law): the shapes read once, the signatures spell the name.
+type RepoPath = string
+type StatePath = string
+type TipSha = string
+type SubjectLine = string
+type SubjectLines = list<SubjectLine>
+type LogPrefix = string
+type ExitCode = int
+type OutputText = string
+type CommandResult = record<exit_code: ExitCode, stdout: OutputText, stderr: OutputText>
+type Flag = bool
+# boundary: the watcher's state file is on-disk JSON written by a prior run; parsed once into WatchState.
+type WatchState = record<lastTip: TipSha, announcedTip: TipSha>
 
-# The type aliases (the owner's 22/11 law): the shapes read once, the
-# signatures spell the name.
-type WatchState = record<lastTip: string, announcedTip: string>
+const REPO: RepoPath = "/Users/lattenero/Projects/ZCode"
+const STATE_PATH: StatePath = "/Users/lattenero/.zcode/fork/upstream-watch.json"
+# The tip at watcher birth: upstream/main == v3.18.2 (already merged into damian).
+const SEED_TIP: TipSha = "fec975905a2abd4c07e35c40d51fa097a2258ec9"
 
 def load-state []: nothing -> WatchState {
     try {
-        open $STATE_PATH
+        open --raw $STATE_PATH | from json
     } catch {
         {lastTip: $SEED_TIP, announcedTip: ""}
     }
@@ -34,8 +46,8 @@ def save-state [st: WatchState]: nothing -> nothing {
     $st | to json | save -f $STATE_PATH
 }
 
-def remote-tip []: nothing -> string {
-    let out: record = (do { ^git -C $REPO ls-remote upstream } | complete)
+def remote-tip []: nothing -> TipSha {
+    let out: CommandResult = (do { ^git -C $REPO ls-remote upstream } | complete)
     if $out.exit_code != 0 {
         log "[watch]" $"ls-remote failed — ($out.stderr | str trim)"
         exit 1
@@ -48,13 +60,13 @@ def remote-tip []: nothing -> string {
     | str trim
 }
 
-def new-subjects [old: string, new: string]: nothing -> list<string> {
-    let fetched: record = (do { ^git -C $REPO fetch upstream } | complete)
+def new-subjects [old: TipSha, new: TipSha]: nothing -> SubjectLines {
+    let fetched: CommandResult = (do { ^git -C $REPO fetch upstream } | complete)
     if $fetched.exit_code != 0 {
         log "[watch]" $"fetch failed — ($fetched.stderr | str trim)"
         exit 1
     }
-    let out: record = (do { ^git -C $REPO log --format=%s $"($old)..($new)" } | complete)
+    let out: CommandResult = (do { ^git -C $REPO log --format=%s $"($old)..($new)" } | complete)
     if $out.exit_code != 0 {
         log "[watch]" $"git log failed — ($out.stderr | str trim)"
         exit 1
@@ -62,17 +74,17 @@ def new-subjects [old: string, new: string]: nothing -> list<string> {
     $out.stdout | lines
 }
 
-def check []: nothing -> int {
-    let st: record = (load-state)
-    let tip: string = (remote-tip)
+def check []: nothing -> ExitCode {
+    let st: WatchState = (load-state)
+    let tip: TipSha = (remote-tip)
     if ($tip == $st.lastTip) {
         # Idempotent baseline write: the state file exists from the first run on.
         save-state $st
         log "[watch]" $"no change — upstream/main tip ($tip)"
         return 0
     }
-    let subjects: list<string> = (new-subjects $st.lastTip $tip)
-    let syncs: list<string> = ($subjects | where {|s| ($s | str contains "sync ZCode source")})
+    let subjects: SubjectLines = (new-subjects $st.lastTip $tip)
+    let syncs: SubjectLines = ($subjects | where {|s| ($s | str contains "sync ZCode source")})
     if ($syncs | is-not-empty) and ($st.announcedTip != $tip) {
         announce $"🚨 ZCode upstream — source sync landed — ($syncs | str join ' | ') — time to merge and deploy the fork"
         save-state {lastTip: $tip, announcedTip: $tip}
@@ -83,6 +95,6 @@ def check []: nothing -> int {
     0
 }
 
-def main []: nothing -> int {
+def main []: nothing -> ExitCode {
     check
 }

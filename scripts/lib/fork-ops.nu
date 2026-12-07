@@ -10,11 +10,31 @@
 # ride that module. Imported here so `announce` keeps the same call.
 use /Users/lattenero/Scripts/nushell-fp/mods/telegram.nu send-telegram
 
-export def log [prefix: string, msg: string]: nothing -> nothing {
+# The file's vocabulary: every value's role is in its signature, and no raw
+# scalar, record or list is spelled inline below.
+type LogPrefix = string
+type Message = string
+type HtmlText = string
+type ExecutablePath = string
+type Flag = bool
+type ExitCode = int
+type OutputText = string
+type CommandResult = record<exit_code: ExitCode, stdout: OutputText, stderr: OutputText>
+type LiveRun = record<code: ExitCode>
+type Work = closure
+type Pid = int
+type PidList = list<Pid>
+type PsOutput = string
+type CommandLine = string
+type BundlePath = string
+type TimeoutSecs = int
+type VersionText = string
+
+export def log [prefix: LogPrefix, msg: Message]: nothing -> nothing {
     print $"($prefix) ($msg)"
 }
 
-export def fail [prefix: string, msg: string]: nothing -> nothing {
+export def fail [prefix: LogPrefix, msg: Message]: nothing -> nothing {
     print -e $"($prefix) FAIL: ($msg)"
     # The owner's law (2026-11-11 incident): parens inside an interpolated
     # string are SUBEXPRESSIONS — `(...)` with prose ran external `el` and the
@@ -23,7 +43,7 @@ export def fail [prefix: string, msg: string]: nothing -> nothing {
     exit 1
 }
 
-export def is-exec [path: string]: nothing -> bool {
+export def is-exec [path: ExecutablePath]: nothing -> Flag {
     (do { ^test -x $path } | complete).exit_code == 0
 }
 
@@ -34,12 +54,12 @@ export def is-exec [path: string]: nothing -> bool {
 # grew by 3.5k lines only when the bundle exited). `try` catches the raised non-zero
 # exit (0.117) and $env.LAST_EXIT_CODE carries the code into the catch; a RAISED
 # nu error (not an exit) must never read as success, so a 0 there maps to 1.
-export def run-live [work: closure]: nothing -> record<code: int> {
+export def run-live [work: Work]: nothing -> LiveRun {
     try {
         do $work
         {code: 0}
     } catch {
-        let code: int = ($env.LAST_EXIT_CODE | default 1 | into int)
+        let code: ExitCode = ($env.LAST_EXIT_CODE | default 1 | into int)
         {code: (if $code == 0 { 1 } else { $code })}
     }
 }
@@ -59,7 +79,7 @@ export def run-live [work: closure]: nothing -> record<code: int> {
 # list so the two can never disagree again.
 # The pure core of `zcode-pids`: parse EXTERNAL `ps -axo pid=,comm=` output.
 # Exported so the padding trap has a test that does not depend on a live app.
-export def parse-zcode-pids [ps_output: string]: nothing -> list<int> {
+export def parse-zcode-pids [ps_output: PsOutput]: nothing -> PidList {
     ($ps_output
         | lines
         | parse -r '^\s*(?<pid>\d+)\s+(?<comm>.+)$'
@@ -68,11 +88,11 @@ export def parse-zcode-pids [ps_output: string]: nothing -> list<int> {
         | into int)
 }
 
-export def zcode-pids []: nothing -> list<int> {
+export def zcode-pids []: nothing -> PidList {
     parse-zcode-pids (^ps -axo pid=,comm=)
 }
 
-export def zcode-running []: nothing -> bool {
+export def zcode-running []: nothing -> Flag {
     not ((zcode-pids) | is-empty)
 }
 
@@ -80,10 +100,10 @@ export def zcode-running []: nothing -> bool {
 # nushell-kb nu-traps-2026-11-27): argv[0] and comm lie (bare "ZCode"), and
 # `pgrep -x ZCode` finds nothing though the process exists. The process's own
 # text segment names the real executable inside the bundle.
-export def bundle-root-of [pid: int]: nothing -> string {
-    let r: record = (do { ^lsof -p $pid -a -d txt -Fn } | complete)
+export def bundle-root-of [pid: Pid]: nothing -> BundlePath {
+    let r: CommandResult = (do { ^lsof -p $pid -a -d txt -Fn } | complete)
     if $r.exit_code != 0 { return "" }
-    let line: string = ($r.stdout | lines | where {|l| $l | str starts-with "n"} | first | default "")
+    let line: CommandLine = ($r.stdout | lines | where {|l| $l | str starts-with "n"} | first | default "")
     if ($line | is-empty) { return "" }
     ($line | str substring 1.. | path dirname | path dirname | path dirname)
 }
@@ -93,7 +113,7 @@ export def bundle-root-of [pid: int]: nothing -> string {
 # `open`'s zero is not proof of a launch: LaunchServices bounces into an
 # already-running app that shares the bundle id and still exits 0 (measured
 # 27/11), so the pid is the only honest receipt.
-export def await-launch [bundle: string, timeout_secs: int]: nothing -> int {
+export def await-launch [bundle: BundlePath, timeout_secs: TimeoutSecs]: nothing -> Pid {
     for _ in 1..$timeout_secs {
         for pid in (zcode-pids) {
             if (bundle-root-of $pid) == $bundle { return $pid }
@@ -113,9 +133,9 @@ export def await-launch [bundle: string, timeout_secs: int]: nothing -> int {
 # ends it; no dialog survives it) → ≤6 s. Generic by design — pids in,
 # dead-or-false out — so a dummy process can prove it live. False only for
 # an unkillable process, which hands the decision to the armed waiter.
-export def force-kill-pids [pids: list<int>]: nothing -> bool {
+export def force-kill-pids [pids: PidList]: nothing -> Flag {
     if ($pids | is-empty) { return true }
-    mut alive: list<int> = $pids
+    mut alive: PidList = $pids
     for p in $pids {
         do -i { ^kill -TERM $p }
     }
@@ -135,20 +155,20 @@ export def force-kill-pids [pids: list<int>]: nothing -> bool {
     false
 }
 
-export def app-version []: nothing -> string {
+export def app-version []: nothing -> VersionText {
     (^defaults read /Applications/ZCode.app/Contents/Info.plist CFBundleShortVersionString | str trim)
 }
 
 # One-shot Telegram announce, independent of the app and of the bot's
 # transport: token/chat come from the config the poller itself reads. The
 # announcement NEVER breaks the caller (do -i + catch).
-export def announce [text: string]: nothing -> nothing {
+export def announce [text: Message]: nothing -> nothing {
     send-telegram $text
 }
 
 # THE LOUD VOICE (the owner's order, 10/11: "a loud notice when each script
 # ends"): HTML bold for the END of a deploy and for every
 # failure — the phone cannot skim past them. Same never-breaks contract.
-export def announce-loud [html: string]: nothing -> nothing {
+export def announce-loud [html: HtmlText]: nothing -> nothing {
     send-telegram --html $html
 }

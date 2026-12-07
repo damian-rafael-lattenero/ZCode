@@ -13,17 +13,31 @@
 # codeSigning in the USER domain (no sudo, no admin password). Idempotent:
 # an existing valid identity is left untouched.
 
-const IDENTITY: string = "ZCode Local Signing"
-const KEYCHAIN: string = "/Users/lattenero/Library/Keychains/login.keychain-db"
-const WORKDIR: string = "/tmp/zcode-signing"
+# The file's vocabulary: every value's role is in its signature, and no raw
+# scalar, record or list is spelled inline below.
+type IdentityName = string
+type KeychainPath = string
+type WorkDirPath = string
+type StepLabel = string
+type PemPath = string
+type P12Password = string
+type Work = closure
+type Flag = bool
+type ExitCode = int
+type OutputText = string
+type CommandResult = record<exit_code: ExitCode, stdout: OutputText, stderr: OutputText>
 
-def identity-exists []: nothing -> bool {
-    let r: record = (do { ^security find-identity -v -p codesigning } | complete)
+const IDENTITY: IdentityName = "ZCode Local Signing"
+const KEYCHAIN: KeychainPath = "/Users/lattenero/Library/Keychains/login.keychain-db"
+const WORKDIR: WorkDirPath = "/tmp/zcode-signing"
+
+def identity-exists []: nothing -> Flag {
+    let r: CommandResult = (do { ^security find-identity -v -p codesigning } | complete)
     ($r.stdout | str contains $IDENTITY)
 }
 
-def checked [label: string, cmd: closure]: nothing -> nothing {
-    let r: record = (do $cmd | complete)
+def checked [label: StepLabel, cmd: Work]: nothing -> nothing {
+    let r: CommandResult = (do $cmd | complete)
     if $r.exit_code != 0 {
         rm -rf $WORKDIR
         error make {msg: $"($label) failed: ($r.stderr | str trim)"}
@@ -38,10 +52,10 @@ def main []: nothing -> nothing {
     }
     rm -rf $WORKDIR
     mkdir $WORKDIR
-    let key: string = ($WORKDIR | path join "key.pem")
-    let cert: string = ($WORKDIR | path join "cert.pem")
-    let p12: string = ($WORKDIR | path join "identity.p12")
-    let cnf: string = ($WORKDIR | path join "openssl.cnf")
+    let key: PemPath = ($WORKDIR | path join "key.pem")
+    let cert: PemPath = ($WORKDIR | path join "cert.pem")
+    let p12: PemPath = ($WORKDIR | path join "identity.p12")
+    let cnf: PemPath = ($WORKDIR | path join "openssl.cnf")
     [
         "[req]"
         "prompt = no"
@@ -69,8 +83,8 @@ def main []: nothing -> nothing {
     # live: an empty-password p12 + import without -P = MAC verification
     # failed), so the ephemeral pass still rides -P argv — useless after the
     # run, unlike the old committed static "zcode-local".
-    let p12_pass: string = (random chars -l 32)
-    let pass_file: string = ($WORKDIR | path join "p12.pass")
+    let p12_pass: P12Password = (random chars -l 32)
+    let pass_file: PemPath = ($WORKDIR | path join "p12.pass")
     $p12_pass | save -f $pass_file
     ^chmod 600 $pass_file
     checked "openssl pkcs12" { ^openssl pkcs12 -export -out $p12 -inkey $key -in $cert -passout file:($pass_file) -name $IDENTITY -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 }

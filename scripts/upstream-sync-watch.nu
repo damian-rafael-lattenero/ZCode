@@ -74,6 +74,20 @@ def new-subjects [old: TipSha, new: TipSha]: nothing -> SubjectLines {
     $out.stdout | lines
 }
 
+# The announcement decision and the state it writes, as one value: announce
+# once per tip that carries a source sync, and remember what was announced.
+type WatchDecision = record<announce: Flag, state: WatchState, syncs: SubjectLines>
+
+export def decide [state: WatchState, tip: TipSha, subjects: SubjectLines]: nothing -> WatchDecision {
+    let syncs: SubjectLines = ($subjects | where {|s| ($s | str contains "sync ZCode source")})
+    let due: Flag = ($tip != $state.lastTip) and ($syncs | is-not-empty) and ($state.announcedTip != $tip)
+    let next: WatchState = {
+        lastTip: $tip
+        announcedTip: (if $due { $tip } else { $state.announcedTip })
+    }
+    {announce: $due, state: $next, syncs: $syncs}
+}
+
 def check []: nothing -> ExitCode {
     let st: WatchState = (load-state)
     let tip: TipSha = (remote-tip)
@@ -84,14 +98,13 @@ def check []: nothing -> ExitCode {
         return 0
     }
     let subjects: SubjectLines = (new-subjects $st.lastTip $tip)
-    let syncs: SubjectLines = ($subjects | where {|s| ($s | str contains "sync ZCode source")})
-    if ($syncs | is-not-empty) and ($st.announcedTip != $tip) {
-        announce $"🚨 ZCode upstream — source sync landed — ($syncs | str join ' | ') — time to merge and deploy the fork"
-        save-state {lastTip: $tip, announcedTip: $tip}
+    let d: WatchDecision = (decide $st $tip $subjects)
+    if $d.announce {
+        announce $"🚨 ZCode upstream — source sync landed — ($d.syncs | str join ' | ') — time to merge and deploy the fork"
     } else {
-        save-state {lastTip: $tip, announcedTip: $st.announcedTip}
         log "[watch]" $"tip moved without a source sync — ($subjects | str join ' | ')"
     }
+    save-state $d.state
     0
 }
 

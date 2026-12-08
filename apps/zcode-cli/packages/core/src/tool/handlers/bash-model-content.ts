@@ -148,7 +148,7 @@ function formatBackgroundStartForModel(result: BashOutput): string {
   if (!result.backgroundTaskId) return "";
   const outputText = formatBackgroundOutputPaths(result);
   if (result.assistantAutoBackgrounded) {
-    return `Command exceeded the assistant-mode blocking budget (${ASSISTANT_BLOCKING_BUDGET_MS / 1000}s) and was moved to the background with ID: ${result.backgroundTaskId}. It is still running \u2014 you will be notified when it completes.${outputText} In assistant mode, delegate long-running work to a subagent or use run_in_background to keep this conversation responsive.`;
+    return `Command exceeded the assistant-mode blocking budget (${ASSISTANT_BLOCKING_BUDGET_MS / 1000}s) and was moved to the background with ID: ${result.backgroundTaskId}. It is still running \u2014 you will be notified when it completes.${outputText} Do not fetch or wait for it: end the turn or continue with other work \u2014 the notification is the event. In assistant mode, delegate long-running work to a subagent or use run_in_background to keep this conversation responsive.`;
   }
   if (result.backgroundedByUser) {
     // BT（2026-11-05）：用户移交（v4 backgroundToolCall / ctrl+b 复刻）。指令句子面契约

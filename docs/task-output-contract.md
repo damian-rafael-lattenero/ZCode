@@ -30,11 +30,10 @@ DEPRECATED: Background tasks return their output file path in the tool result, a
 - For local_agent tasks: use the Agent tool result directly. Do NOT Read the .output file — it is a symlink to the full subagent conversation transcript (JSONL) and will overflow your context window.
 - For remote_agent tasks: prefer using the Read tool on the output file path — it contains the streamed remote session output (same as bash).
 
-- Retrieves output from a running or completed task (background shell, agent, or remote session)
+- Retrieves a snapshot of a running or completed task (background shell, agent, or remote session)
 - Takes a task_id parameter identifying the task
-- Returns the task output along with status information
-- Use block=true (default) to wait for task completion
-- Use block=false for non-blocking check of current status
+- Returns the task's current output and status WITHOUT WAITING — this tool never blocks
+- Completion is an event: the <task-notification> re-invokes you when the task exits; do not poll
 - Task IDs can be found using the /tasks command
 - Works with all task types: background shells, async agents, and remote sessions
 ```
@@ -44,12 +43,12 @@ DEPRECATED: Background tasks return their output file path in the tool result, a
 | 字段      | Provider schema                                                       | Runtime                             |
 | --------- | --------------------------------------------------------------------- | ----------------------------------- |
 | `task_id` | required string，`The task ID to get output from`                              | 空字符串报 `Task ID is required`    |
-| `block`   | required boolean，default `true`，`Whether to wait for completion`              | 省略时仍补默认值；额外兼容字符串 `"true"` / `"false"` |
-| `timeout` | required number，default `30000`，min `0`，max `600000`，`Max wait time in ms` | 省略时仍补默认值；单位毫秒          |
+| `block`   | required boolean，default `false`，`Deprecated and ignored: TaskOutput never waits` | 仅为 wire 兼容保留；handler 忽略 |
+| `timeout` | required number，default `0`，min `0`，max `600000`，`Deprecated and ignored: TaskOutput never waits` | 仅为 wire 兼容保留；handler 忽略 |
 
 Provider `input_schema.required` 固定为
-`["task_id", "block", "timeout"]`。其中 `block`、`timeout` 同时保留 runtime default；
-required 约束模型生成的 wire input，default 继续兼容本地别名、历史调用和手工调用。
+`["task_id", "block", "timeout"]`。`block`、`timeout` 只为本地别名、历史调用和手工调用
+保留 wire 形状；本工具从不等待，完成由 `<task-notification>` 事件送达。
 
 工具只读、并发安全、无需审批。不声明 deferred-loading（`shouldDefer`），ZCode 当前不实现 ToolSearch 发现机制。
 
@@ -70,26 +69,20 @@ name，只负责统一组装失败结果并结束 tool event；provider-facing `
 `<tool_use_error>`，UI、日志和结构化错误继续保留不带标签的原始 message。
 
 handler 在实际读取前仍重新检查 registry，覆盖校验后任务被删除或 hook 修改输入的竞态；
-该防御性检查不改变正常任务读取和等待路径。
+该防御性检查不改变正常任务读取。
 
 ## 状态与通知
 
 `RuntimeTaskRegistry` 是唯一任务存在性和状态来源：
 
 ```text
-running / pending + block=false -> not_ready + 当前 task
-running / pending + block=true  -> 每 100ms 轮询
-                                   terminal -> success + 当前 task
-                                   timeout  -> timeout + 最新 task
-                                   removed  -> timeout + task:null
-terminal                         -> success + 当前 task
+running / pending -> not_ready + 当前 task
+terminal          -> success + 当前 task
 ```
 
 - 初次查找不到任务：`No task found with ID: <task_id>`。
-- `block=true` 在等待前发出一次标准 `ToolCallProgress`。ZCode 复用现有 progress
-  schema，不新增 TaskOutput 专属 Protocol 字段；该内部投影不影响
-  provider-visible result。
-- `timeout=0` 不 sleep，直接返回当前快照。
+- 本工具只读快照，从不等待；`block` / `timeout` 被忽略，completion 由
+  `<task-notification>` 事件送达，turn 不被工具调用阻塞。
 - abort 抛出 AbortError。
 - 终态输出投影成功后再原子写入 `notified:true`；投影失败或 abort 不得消费通知 claim。
 - 完成通知入队前同样检查并写入 `notified`，保证 TaskOutput 与 completion 的竞争最多产生一次 `<task-notification>`。
@@ -177,5 +170,5 @@ provider adapters 或 desktop continuous / web remote replayable 的交付语义
 - TaskOutput 读取终态与 completion notification 的两种竞争顺序都只产生一次通知。
 - 默认、最大、非法、数字前缀和小于截断前缀的 `TASK_MAX_OUTPUT_LENGTH`、8 MiB 文件尾读、100000 字符文本持久化均有 focused test。
 - Bash focused test 必须覆盖 canonical output file、运行中固定读取 30000 bytes 文件头部、
-  timeout 后仍运行的投影、inline/tail 回退、framework stderr、历史 split-path 兼容，以及
+  运行中快照的投影、inline/tail 回退、framework stderr、历史 split-path 兼容，以及
   canonical file 对应的真实 `Full output` 路径。

@@ -14,11 +14,10 @@ describe("TaskOutput contracts", () => {
         "- For local_agent tasks: use the Agent tool result directly. Do NOT Read the .output file — it is a symlink to the full subagent conversation transcript (JSONL) and will overflow your context window.",
         "- For remote_agent tasks: prefer using the Read tool on the output file path — it contains the streamed remote session output (same as bash).",
         "",
-        "- Retrieves output from a running or completed task (background shell, agent, or remote session)",
+        "- Retrieves a snapshot of a running or completed task (background shell, agent, or remote session)",
         "- Takes a task_id parameter identifying the task",
-        "- Returns the task output along with status information",
-        "- Use block=true (default) to wait for task completion",
-        "- Use block=false for non-blocking check of current status",
+        "- Returns the task's current output and status WITHOUT WAITING — this tool never blocks",
+        "- Completion is an event: the <task-notification> re-invokes you when the task exits; do not poll",
         "- Task IDs can be found using the /tasks command",
         "- Works with all task types: background shells, async agents, and remote sessions",
       ].join("\n"),
@@ -35,15 +34,15 @@ describe("TaskOutput contracts", () => {
         },
         block: {
           type: "boolean",
-          default: true,
-          description: "Whether to wait for completion",
+          default: false,
+          description: "Deprecated and ignored: TaskOutput never waits",
         },
         timeout: {
           type: "number",
-          default: 30_000,
+          default: 0,
           minimum: 0,
           maximum: 600_000,
-          description: "Max wait time in ms",
+          description: "Deprecated and ignored: TaskOutput never waits",
         },
       },
       required: ["task_id", "block", "timeout"],
@@ -55,8 +54,8 @@ describe("TaskOutput contracts", () => {
   it("applies defaults and accepts only the supported semantic boolean strings", () => {
     expect(TaskOutputInputSchema.parse({ task_id: "agent_1" })).toEqual({
       task_id: "agent_1",
-      block: true,
-      timeout: 30_000,
+      block: false,
+      timeout: 0,
     });
     expect(
       TaskOutputInputSchema.parse({

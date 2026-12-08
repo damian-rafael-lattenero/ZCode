@@ -14,19 +14,25 @@ export const TASK_OUTPUT_PROVIDER_DESCRIPTION = `DEPRECATED: Background tasks re
 - For local_agent tasks: use the Agent tool result directly. Do NOT Read the .output file — it is a symlink to the full subagent conversation transcript (JSONL) and will overflow your context window.
 - For remote_agent tasks: prefer using the Read tool on the output file path — it contains the streamed remote session output (same as bash).
 
-- Retrieves output from a running or completed task (background shell, agent, or remote session)
+- Retrieves a snapshot of a running or completed task (background shell, agent, or remote session)
 - Takes a task_id parameter identifying the task
-- Returns the task output along with status information
-- Use block=true (default) to wait for task completion
-- Use block=false for non-blocking check of current status
+- Returns the task's current output and status WITHOUT WAITING — this tool never blocks
+- Completion is an event: the <task-notification> re-invokes you when the task exits; do not poll
 - Task IDs can be found using the /tasks command
 - Works with all task types: background shells, async agents, and remote sessions`;
 
 export const TaskOutputInputSchema = z
   .object({
     task_id: z.string().describe("The task ID to get output from"),
-    block: semanticBoolean(z.boolean().default(true)).describe("Whether to wait for completion"),
-    timeout: z.number().min(0).max(600_000).default(30_000).describe("Max wait time in ms"),
+    block: semanticBoolean(z.boolean().default(false)).describe(
+      "Deprecated and ignored: TaskOutput never waits",
+    ),
+    timeout: z
+      .number()
+      .min(0)
+      .max(600_000)
+      .default(0)
+      .describe("Deprecated and ignored: TaskOutput never waits"),
   })
   .strict();
 

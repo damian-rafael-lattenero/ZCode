@@ -541,7 +541,7 @@ describe("Bash result mapping", () => {
         }),
       ),
     ).toBe(
-      "Command exceeded the assistant-mode blocking budget (15s) and was moved to the background with ID: exec_bg. It is still running \u2014 you will be notified when it completes. Output is being written to: /tmp/exec_bg.output. In assistant mode, delegate long-running work to a subagent or use run_in_background to keep this conversation responsive.",
+      "Command exceeded the assistant-mode blocking budget (15s) and was moved to the background with ID: exec_bg. It is still running \u2014 you will be notified when it completes. Output is being written to: /tmp/exec_bg.output. Do not fetch or wait for it: end the turn or continue with other work \u2014 the notification is the event. In assistant mode, delegate long-running work to a subagent or use run_in_background to keep this conversation responsive.",
     );
   });
 

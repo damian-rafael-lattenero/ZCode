@@ -575,7 +575,7 @@ describe("TaskOutput tool", () => {
     }
   });
 
-  it("applies the Bash prefix limit before TaskOutput truncation after a blocking timeout", async () => {
+  it("applies the Bash prefix limit before TaskOutput truncation on a running task", async () => {
     vi.stubEnv("TASK_MAX_OUTPUT_LENGTH", "20000");
     const outputRoot = await mkdtemp(join(tmpdir(), "zcode-task-output-bash-timeout-prefix-"));
     const outputFile = join(outputRoot, "bash.output");
@@ -615,7 +615,7 @@ describe("TaskOutput tool", () => {
       )) as any;
 
       expect(output).toMatchObject({
-        retrieval_status: "timeout",
+        retrieval_status: "not_ready",
         task: {
           output: expectedPrefix,
           outputFile,
@@ -869,11 +869,10 @@ describe("TaskOutput tool", () => {
     }
   });
 
-  it("waits in 100ms steps and emits one progress event before returning success", async () => {
-    vi.useFakeTimers();
+  it("returns a not_ready snapshot immediately and emits no progress event", async () => {
     const registry = registryWithTask(runtimeTask());
     const events: Array<{ type: string; payload: unknown }> = [];
-    const promise = taskOutputToolEntry.handler(
+    const output = await taskOutputToolEntry.handler(
       { task_id: "agent_1", block: true, timeout: 1_000 },
       toolContext(registry, {
         emitEvent: async (event) => {
@@ -882,30 +881,14 @@ describe("TaskOutput tool", () => {
       }),
     );
 
-    await vi.advanceTimersByTimeAsync(0);
-    registry.update("agent_1", (task) => ({
-      ...task,
-      status: "completed",
-      output: completedAgentOutput("finished"),
-    }));
-    await vi.advanceTimersByTimeAsync(100);
-
-    await expect(promise).resolves.toMatchObject({
-      retrieval_status: "success",
-      task: { status: "completed", output: "finished" },
+    expect(output).toMatchObject({
+      retrieval_status: "not_ready",
+      task: { status: "running" },
     });
-    expect(events).toEqual([
-      expect.objectContaining({
-        type: SessionEventType.ToolCallProgress,
-        payload: expect.objectContaining({
-          toolName: TASK_OUTPUT_TOOL_NAME,
-          elapsedMs: 0,
-        }),
-      }),
-    ]);
+    expect(events).toEqual([]);
   });
 
-  it("returns timeout with the latest task, and task:null when the task disappears", async () => {
+  it("returns the latest snapshot for a running task and not-found after removal", async () => {
     const activeRegistry = registryWithTask(runtimeTask());
     await expect(
       taskOutputToolEntry.handler(
@@ -913,40 +896,34 @@ describe("TaskOutput tool", () => {
         toolContext(activeRegistry),
       ),
     ).resolves.toMatchObject({
-      retrieval_status: "timeout",
+      retrieval_status: "not_ready",
       task: { status: "running" },
     });
 
-    vi.useFakeTimers();
-    const removedRegistry = registryWithTask(runtimeTask());
-    const removedPromise = taskOutputToolEntry.handler(
-      { task_id: "agent_1", block: true, timeout: 1_000 },
-      toolContext(removedRegistry),
-    );
-    await vi.advanceTimersByTimeAsync(0);
-    removedRegistry.remove("agent_1");
-    await vi.advanceTimersByTimeAsync(100);
-
-    await expect(removedPromise).resolves.toEqual({
-      retrieval_status: "timeout",
-      task: null,
+    activeRegistry.remove("agent_1");
+    await expect(
+      taskOutputToolEntry.handler(
+        { task_id: "agent_1", block: false },
+        toolContext(activeRegistry),
+      ),
+    ).resolves.toMatchObject({
+      result: false,
+      errorCode: 2,
+      message: "No task found with ID: agent_1",
     });
   });
 
-  it("throws AbortError while blocking", async () => {
-    vi.useFakeTimers();
+  it("throws AbortError when the signal is already aborted", async () => {
     const registry = registryWithTask(runtimeTask());
     const controller = new AbortController();
-    const promise = taskOutputToolEntry.handler(
-      { task_id: "agent_1", block: true, timeout: 1_000 },
-      toolContext(registry, { abortSignal: controller.signal }),
-    );
-    const rejection = expect(promise).rejects.toMatchObject({ name: "AbortError" });
-
-    await vi.advanceTimersByTimeAsync(0);
     controller.abort();
-    await vi.advanceTimersByTimeAsync(100);
-    await rejection;
+
+    await expect(
+      taskOutputToolEntry.handler(
+        { task_id: "agent_1", block: true, timeout: 1_000 },
+        toolContext(registry, { abortSignal: controller.signal }),
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("returns the exact empty and unknown task failures from the handler", async () => {

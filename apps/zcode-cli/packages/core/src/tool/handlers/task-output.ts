@@ -1,6 +1,5 @@
 import {
   CoreErrorType,
-  SessionEventType,
   TASK_OUTPUT_ALIASES,
   TASK_OUTPUT_PROVIDER_DESCRIPTION,
   TASK_OUTPUT_TOOL_NAME,
@@ -36,7 +35,6 @@ const TASK_OUTPUT_MAX_LENGTH = 160_000;
 const TASK_OUTPUT_PERSIST_THRESHOLD_CHARS = 100_000;
 const TASK_OUTPUT_RESULT_BUDGET_BYTES = 400_000;
 const TASK_OUTPUT_PERSIST_PREVIEW_CHARS = 2_000;
-const TASK_OUTPUT_POLL_INTERVAL_MS = 100;
 const TASK_OUTPUT_ERROR_CODE = {
   TASK_ID_REQUIRED: 1,
   TASK_NOT_FOUND: 2,
@@ -49,39 +47,29 @@ const taskOutputHandler: ToolHandler = async (input, context) => {
 
   const registry = requireRuntimeTaskRegistry(context);
 
-  const initialTask = registry.get(parsed.task_id);
-  if (!initialTask) {
+  const task = registry.get(parsed.task_id);
+  if (!task) {
     return taskOutputFailure(
       TASK_OUTPUT_ERROR_CODE.TASK_NOT_FOUND,
       `No task found with ID: ${parsed.task_id}`,
     );
   }
 
-  if (!parsed.block) {
-    if (isTaskActive(initialTask.status)) {
-      return taskOutputResult("not_ready", await projectTask(initialTask, context));
-    }
-    const projectedTask = await projectTask(initialTask, context);
-    // notified 是完成结果已成功交付的 claim；投影前写入会在读取失败或
-    // abort 时吞掉后续 completion notification。异步投影不会被外层取消竞态强制
-    // 停止，因此 await 返回后必须再次检查 signal，再提交 claim。
-    throwIfAborted(context.abortSignal);
-    markTaskNotified(initialTask, context);
-    return taskOutputResult("success", projectedTask);
-  }
-
-  await emitWaitingProgress(context);
-  const task = await waitForTask(parsed.task_id, parsed.timeout, context);
-  if (!task) {
-    return taskOutputResult("timeout", null);
-  }
-  if (isTaskActive(task.status)) {
-    return taskOutputResult("timeout", await projectTask(task, context));
-  }
+  // A snapshot, never a wait: the task's <task-notification> is the event that
+  // re-invokes the session, so a turn never blocks on this tool and the prompt
+  // line stays free. block/timeout remain in the wire schema for older callers
+  // and are deliberately ignored here.
   const projectedTask = await projectTask(task, context);
+  // `notified` is the claim that a terminal result was delivered. Writing it
+  // before projection would swallow the completion notification when the read
+  // fails or aborts. Projection is async and the caller's cancellation race
+  // does not stop it, so the signal is checked again after the await, before
+  // the claim.
   throwIfAborted(context.abortSignal);
-  markTaskNotified(task, context);
-  return taskOutputResult("success", projectedTask);
+  if (!isTaskActive(task.status)) {
+    markTaskNotified(task, context);
+  }
+  return taskOutputResult(isTaskActive(task.status) ? "not_ready" : "success", projectedTask);
 };
 
 export const taskOutputToolEntry: ToolEntry = {
@@ -258,53 +246,12 @@ function formatPersistedTaskOutputModelContent(input: ToolPersistedModelContentI
   });
 }
 
-async function waitForTask(
-  taskId: string,
-  timeoutMs: number,
-  context: ToolExecutionContext,
-): Promise<RuntimeTaskSnapshot | undefined> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
-    throwIfAborted(context.abortSignal);
-    const task = context.runtimeTaskRegistry?.get(taskId);
-    if (!task) return undefined;
-    if (!isTaskActive(task.status)) return task;
-    await delay(TASK_OUTPUT_POLL_INTERVAL_MS);
-  }
-  return context.runtimeTaskRegistry?.get(taskId);
-}
-
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, milliseconds);
-  });
-}
-
 const isTaskActive = (status: string): boolean => status === "running" || status === "pending";
 
 function markTaskNotified(task: RuntimeTaskSnapshot, context: ToolExecutionContext): void {
   context.runtimeTaskRegistry?.update(task.taskId, (current) =>
     current.notified ? current : { ...current, notified: true },
   );
-}
-
-async function emitWaitingProgress(context: ToolExecutionContext): Promise<void> {
-  if (!context.emitEvent) return;
-
-  await context.emitEvent({
-    id: crypto.randomUUID() as never,
-    sessionId: context.sessionId,
-    turnId: context.turnId,
-    type: SessionEventType.ToolCallProgress,
-    timestamp: new Date(),
-    traceId: context.traceId,
-    sequenceNumber: 0,
-    payload: {
-      toolCallId: context.toolCallId as never,
-      toolName: TASK_OUTPUT_TOOL_NAME,
-      elapsedMs: 0,
-    },
-  });
 }
 
 function taskOutputResult(

@@ -773,9 +773,8 @@ reported item. Do other work, unless the user asked you to wait.
 
 When you genuinely need to look at a run:
 
-- `TaskOutput` blocks until a run *this session started* finishes: the waiting tool.
-- `GetWorkflowRun` is an instant snapshot; use it when you must not block, or for a run
-  another session owns, which `TaskOutput` cannot see.
+- `TaskOutput` is an instant snapshot of a task *this session started*; it never waits.
+- `GetWorkflowRun` is also an instant snapshot, and it sees a run another session owns.
 - `ListWorkflowRuns` enumerates the project's runs, including other sessions'.
 
 Read the terminal state precisely. A run ends in exactly one of three states:

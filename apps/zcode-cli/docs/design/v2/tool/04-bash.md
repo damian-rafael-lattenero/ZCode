@@ -111,7 +111,7 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
 - 普通文本 stdout 先执行 `replace(/^(\s*\n)+/, "")` 去掉前导空行，再执行 `trimEnd()` 去掉尾部空白；stderr 使用 `trim()`。
 - `persistedOutputPath` 只在非后台文本结果中生成 `<persisted-output>` 文案。预览取规范化 stdout 的前 2000 字符，尽量在前半段之后的最后一个换行处截断；大小文案使用 1024 进制、无空格的 `bytes` / `KB` / `MB` / `GB`，例如 `2KB`。serializer 因 `resultBudget` 额外写入 artifact 时，也要调用 Bash 专用 persisted projection，而不是通用 tool output 文案；但如果超预算内容来自 `structuredContent`，不能在 projection 中重新透传完整 structured blocks，应保留 artifact preview。
 - `interrupted=true` 时 stderr 段后追加 `<error>Command was aborted before completion</error>`，并由 mapper 标记为 error；硬超时例外，走失败结果投影，不加这个标记。普通失败命令与硬超时同样是 provider-visible error result；ZCode 在 projection 层生成该结果，而不是依赖 mapper 的 `exitCode` 判断。
-- `backgroundTaskId` 生成三种文案：普通后台、用户手动后台化、assistant-mode 自动后台化。普通后台文案必须包含“仍在运行 / 完成会通知 / 用 Read 查看输出文件”；assistant-mode 自动后台化文案必须包含 15s blocking budget 和建议长任务使用 subagent 或 `run_in_background`。
+- `backgroundTaskId` 生成三种文案：普通后台、用户手动后台化、assistant-mode 自动后台化。普通后台文案必须包含“仍在运行 / 完成会通知 / 用 Read 查看输出文件”；assistant-mode 自动后台化文案必须包含 10s blocking budget 和建议长任务使用 subagent 或 `run_in_background`。
 - 前台命令到达超时预算后转后台时（结构化字段 `timedOutAfterMs`，即实际生效的超时毫秒数，可为小数），普通后台文案的第一句改为 `Command did not complete within its <N>s timeout and was moved to the background (ID: <id>).`，N 是四舍五入的秒数（至少 1）；其后的输出路径、完成通知和 Read 提示不变。旧版本读到 `timedOutAfterMs` 时 strict 的 `BashOutputSchema` 解析失败，工具卡退回 JSON 文本显示，不报错（session-persistence.md「旧版本读取新数据」）。
 - 未失败结果中，`staleReadFileStateHint` 和 `ghRateLimitHint` 都作为独立文本段追加到最后，不能因为 Bash result 不再 JSON 化而丢失；`ghRateLimitHint` 只在前台结果中根据原始 stdout 计算。失败结果的 provider-visible error 文本不追加这两段。
 - 同步子代理里转后台的命令（`backgroundInSyncSubagent: true`），后台文案里的 `You will be notified when it completes.` 换成：`If it exits while you are still working you will be notified, but it is terminated when you give your final response and no notification can follow that — so do not end your turn to wait for it; if you need its result, wait for it before giving your final response.`。显式后台与超时转后台都适用，其余句子不变。“同步”按子代理启动时决定：父会话用前台 Agent 启动的子代理，它所有的后台命令都用这一句，中途转到后台（立即发送、前台超时）以后也一样；后台启动和 SendMessage 恢复的子代理用普通文案。这句话对 ZCode 成立的部分：子代理结束时封存自己的后台通知，最终回复之后不会再有通知（`07-subagent.md`）；ZCode 不在子代理正常结束时终止这些进程，进程继续运行到结束或到子代理后台 Bash 的最长运行时间。主会话不加这一句。
@@ -130,7 +130,7 @@ provider-visible output 以本文“模型 result 映射规则”为基线。
 5. 将 session cwd 规范化为绝对路径并作为命令工作目录；Bash tool 输入不接受自定义 `cwd`。
    命令结束后，捕获到的 cwd 在 workspace 内时，按 workspace root 的写法加相对路径写回 session cwd；离开 workspace 时写回 workspace root 原样。同一目录的不同写法（symlink、`/private` 别名、盘符大小写）写回后与 root 写法相同，环境公告不会把它当成目录变化。
 6. 调用统一 shell adapter，以 shell mode 执行 `command`。
-7. 默认前台等待预算按配置，允许输入覆盖但不能超过最大值；后台提交后必须清除该预算。
+7. 前台等待预算固定为不超过 10 秒的 assistant handoff：输入 timeout 只能缩短，不能延长。10 秒到点仍在运行的进程由 adapter 原子转后台，handler 立即返回让主执行继续；完成时通过既有 `<task-notification>` 唤醒，模型不得轮询或阻塞等待。后台提交后必须清除该预算。
 8. 超过进度阈值后开始进度流。
 9. 支持 `run_in_background`，并记录 background task。
 10. 支持用户或 assistant 自动把长任务转后台。

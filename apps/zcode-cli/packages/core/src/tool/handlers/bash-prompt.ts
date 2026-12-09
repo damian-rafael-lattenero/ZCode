@@ -1,4 +1,5 @@
 import type { ExecutionShellSelection } from "@zcode/contracts";
+import { ASSISTANT_BLOCKING_BUDGET_MS } from "./bash-background-policy.js";
 import { FOREGROUND_SLEEP_MIN_SECONDS } from "./bash-semantics.js";
 
 export function createBashProviderDescription(input: {
@@ -23,7 +24,8 @@ export function createBashProviderDescription(input: {
     "- Command output is displayed to you, not reliably to the user.",
     "- Workspace-controlled adb executables are blocked. Installed SDK adb outside the workspace is allowed; bare adb resolves through SDK paths and absolute PATH entries. Use an SDK absolute path if it is only configured in shell startup files. Android MCP tools are optional.",
     // 显式后台命令提交后清除前台 deadline，上限只约束前台命令。
-    `- \`timeout\` is in milliseconds: default ${input.defaultTimeoutMs}, max ${input.maxTimeoutMs} for a foreground command.`,
+    `- \`timeout\` is in milliseconds: default ${input.defaultTimeoutMs}, max ${input.maxTimeoutMs}; a foreground command still hands off to the background after ${ASSISTANT_BLOCKING_BUDGET_MS / 1000} seconds.`,
+    `- A foreground command holds the turn for at most ${ASSISTANT_BLOCKING_BUDGET_MS / 1000} seconds; if it is still running, it moves to the background and you are notified. Continue other work or end the turn; never poll or block on its result.`,
     // 前台长 sleep 在 validateInput 被拒（bash-semantics.ts），描述与规则读同一个阈值常量。
     `- \`run_in_background\` runs the command detached: it keeps running across turns and re-invokes you when it exits. No \`&\` needed. Foreground \`sleep\` of ${FOREGROUND_SLEEP_MIN_SECONDS} seconds or more is blocked; to wait on a condition, run an until-loop with \`run_in_background\`.`,
     "",
@@ -47,7 +49,8 @@ function createNushellProviderDescription(input: {
     "- Working directory: a bare `cd <dir>` persists between calls; `cd` inside a pipeline or compound command does not. Prefer absolute paths. Shell state (env vars, functions) does not persist; the shell is initialized from the user's profile.",
     "- IMPORTANT: Avoid using this tool to run `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user.",
     "- Command output is displayed to you, not reliably to the user.",
-    `- \`timeout\` is in milliseconds: default ${input.defaultTimeoutMs}, max ${input.maxTimeoutMs} for a foreground command.`,
+    `- \`timeout\` is in milliseconds: default ${input.defaultTimeoutMs}, max ${input.maxTimeoutMs}; a foreground command still hands off to the background after ${ASSISTANT_BLOCKING_BUDGET_MS / 1000} seconds.`,
+    `- A foreground command holds the turn for at most ${ASSISTANT_BLOCKING_BUDGET_MS / 1000} seconds; if it is still running, it moves to the background and you are notified. Continue other work or end the turn; never poll or block on its result.`,
     `- \`run_in_background\` runs the command detached: it keeps running across turns and re-invokes you when it exits. No \`&\` needed. Foreground \`sleep\` of ${FOREGROUND_SLEEP_MIN_SECONDS} seconds or more is blocked; to wait on a condition, run the wait loop with \`run_in_background\`.`,
     "",
     "# Git",

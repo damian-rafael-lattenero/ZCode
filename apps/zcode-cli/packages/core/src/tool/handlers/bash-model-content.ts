@@ -9,9 +9,9 @@ import {
   truncateMiddleForModel,
 } from "../result-persistence-format.js";
 import { isBashProviderErrorStatus } from "./bash-semantics.js";
+import { ASSISTANT_BLOCKING_BUDGET_MS } from "./bash-background-policy.js";
 import { stripAnsi } from "./ansi.js";
 
-const ASSISTANT_BLOCKING_BUDGET_MS = 15_000;
 // 同步子代理的后台命令：子代理结束时封存通知，最终回复之后不会再有通知。
 const SYNC_SUBAGENT_NOTIFICATION =
   "If it exits while you are still working you will be notified, but it is terminated when you give your final response and no notification can follow that \u2014 so do not end your turn to wait for it; if you need its result, wait for it before giving your final response.";
@@ -121,7 +121,9 @@ function stringifyFallback(output: unknown): string {
 
 function formatStdoutForModel(stdout: string): string {
   if (!stdout) return "";
-  return stripAnsi(stdout).replace(/^(\s*\n)+/, "").trimEnd();
+  return stripAnsi(stdout)
+    .replace(/^(\s*\n)+/, "")
+    .trimEnd();
 }
 
 function formatStderrForModel(result: BashOutput): string {

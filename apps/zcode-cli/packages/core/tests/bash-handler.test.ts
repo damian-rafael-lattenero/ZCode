@@ -1525,14 +1525,16 @@ describe("bashHandler", () => {
     expect(output.timedOutAfterMs).toBeUndefined();
   });
 
-  it("records the timeout when a foreground command is moved to the background", async () => {
+  it("caps a foreground command at the ten-second handoff, then continues in background", async () => {
     const executionPort: BashBackgroundLifecycleExecutionPort = {
       async run() {
         throw new Error("run should not be called");
       },
       runBashWithBackgroundLifecycle: vi.fn(
-        async (_request: ExecutionRequest, lifecycle: { mode: string }) => {
+        async (request: ExecutionRequest, lifecycle: { mode: string }) => {
           expect(lifecycle.mode).toBe("auto_on_timeout");
+          // The foreground budget is a handoff, not a kill deadline.
+          expect(request.timeoutMs).toBe(10_000);
           return {
             kind: "backgrounded" as const,
             task: {
@@ -1547,12 +1549,16 @@ describe("bashHandler", () => {
     };
 
     const output = (await bashHandler(
-      { command: "long-running command" } satisfies BashInput,
+      { command: "long-running command", timeout: 120_000 } satisfies BashInput,
       contextWith(executionPort),
     )) as BashOutput;
 
     expect(output.status).toBe("backgrounded");
-    expect(output.timedOutAfterMs).toBe(120_000);
+    expect(output.timedOutAfterMs).toBe(10_000);
+    expect(output.assistantAutoBackgrounded).toBe(true);
+    const content = String(bashToolEntry.formatModelContent?.(output));
+    expect(content).toContain("assistant-mode blocking budget (10s)");
+    expect(content).toContain("continue with other work");
   });
 
   it("keeps a decimal timeout valid in the auto-background output", async () => {
@@ -1578,6 +1584,7 @@ describe("bashHandler", () => {
 
     // 模型可以传小数 timeout，超时转后台的输出原样记录它；输出校验不能因此判工具失败。
     expect(output.timedOutAfterMs).toBe(1500.5);
+    expect(output.assistantAutoBackgrounded).toBeUndefined();
     expect(BashOutputSchema.safeParse(output).success).toBe(true);
   });
 

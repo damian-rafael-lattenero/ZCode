@@ -31,12 +31,19 @@ describe("createBashProviderDescription", () => {
     expect(nu).toContain("$env.LAST_EXIT_CODE");
     expect(nu).toContain("`^bash -c '…'` or `^zsh -c '…'`");
     expect(nu).toContain("- `run_in_background` runs the command detached");
+    expect(nu).toContain("holds the turn for at most 10 seconds");
     expect(nu).toContain("# Git");
   });
 
+  it("describes the ten-second foreground handoff for every shell dialect", () => {
+    expect(createBashProviderDescription(BASE_DESCRIPTION_INPUT)).toContain(
+      "holds the turn for at most 10 seconds",
+    );
+  });
+
   it("uses the Nushell description for a registered Bash tool entry", () => {
-    expect(
-      createBashToolEntry({ bashShellDialect: "nu" }).metadata.description,
-    ).toContain("Executes a Nushell command");
+    expect(createBashToolEntry({ bashShellDialect: "nu" }).metadata.description).toContain(
+      "Executes a Nushell command",
+    );
   });
 });

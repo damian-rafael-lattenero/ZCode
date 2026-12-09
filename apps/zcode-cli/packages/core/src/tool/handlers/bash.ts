@@ -77,7 +77,11 @@ import {
   validateBashForegroundSleep,
   type BashPermissionMatcher,
 } from "./bash-semantics.js";
-import { isBashAutoBackgroundEligible } from "./bash-background-policy.js";
+import {
+  ASSISTANT_BLOCKING_BUDGET_MS,
+  isBashAutoBackgroundEligible,
+  resolveBashAutoBackgroundTimeoutMs,
+} from "./bash-background-policy.js";
 import { isNuReadOnlyCommand } from "./nu-read-only.js";
 import { supportsBashBackgroundLifecycle } from "./bash-background-lifecycle.js";
 import { resolveBashPermissionRulePolicy } from "./bash-command-permission-policy.js";
@@ -201,6 +205,7 @@ async function executeBashHandler(
   }
 
   const request = createExecutionRequest(parsed, context, timeoutPolicy);
+  const configuredTimeoutMs = resolveBashTimeoutMs(parsed.timeout, timeoutPolicy);
   if (request.command.mode === "shell") {
     request.command.command = await prepareAdbCommand(parsed.command, context, request.cwd!);
   }
@@ -284,8 +289,11 @@ async function executeBashHandler(
       !parsed.run_in_background && eligibleForAutoBackground && runResult.requestedBy === undefined
         ? request.timeoutMs
         : undefined;
+    const assistantHandoffReached =
+      timedOutAfterMs !== undefined && configuredTimeoutMs >= ASSISTANT_BLOCKING_BUDGET_MS;
     return toBackgroundedBashOutput(runResult.task, parsed, context, {
       timedOutAfterMs,
+      assistantAutoBackgrounded: assistantHandoffReached,
       sessionCwd: request.cwd,
       requestedBy: runResult.requestedBy,
     });
@@ -340,9 +348,15 @@ function toBackgroundedBashOutput(
   context: ToolExecutionContext,
   {
     timedOutAfterMs,
+    assistantAutoBackgrounded,
     sessionCwd,
     requestedBy,
-  }: { timedOutAfterMs?: number; sessionCwd?: string; requestedBy?: "user" },
+  }: {
+    timedOutAfterMs?: number;
+    assistantAutoBackgrounded?: boolean;
+    sessionCwd?: string;
+    requestedBy?: "user";
+  },
 ): BashOutput {
   // 后台命令结束时不写回会话 cwd；命令会改目录时记下这次执行的 cwd，模型文案据此说明它不变。
   const changesDirectory =
@@ -358,6 +372,7 @@ function toBackgroundedBashOutput(
       // BT：用户经 backgroundToolCall 移交 → 模型面合成文案走 backgroundedByUser 分支。
       ...(requestedBy ? { backgroundedByUser: true } : {}),
       ...(timedOutAfterMs !== undefined && timedOutAfterMs > 0 ? { timedOutAfterMs } : {}),
+      ...(assistantAutoBackgrounded ? { assistantAutoBackgrounded: true } : {}),
       ...(changesDirectory ? { backgroundSessionCwd: sessionCwd } : {}),
       ...(context.syncSubagent ? { backgroundInSyncSubagent: true } : {}),
       rawOutputPath: task.outputPath,
@@ -597,7 +612,10 @@ function createExecutionRequest(
     // 只能在这里提供；插件脚本在自身进程里读取会话 ID 区分会话，缺了它会跨会话生效。
     env: { set: createBashSessionEnv(context) },
     captureCwdAfterSuccess: input.run_in_background ? undefined : true,
-    timeoutMs: resolveBashTimeoutMs(input.timeout, timeoutPolicy),
+    timeoutMs: resolveBashAutoBackgroundTimeoutMs(
+      input,
+      resolveBashTimeoutMs(input.timeout, timeoutPolicy),
+    ),
     outputLimit: {
       maxInlineBytes: MAX_INLINE_OUTPUT_BYTES,
       maxBufferBytes: MAX_INLINE_OUTPUT_BYTES,

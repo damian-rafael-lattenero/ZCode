@@ -8,19 +8,18 @@ BGV01–BGV06 验收见 [后台 Bash 输出详情](background-bash-output-detail
 
 ## 行为
 
-- foreground Bash 默认等待预算为 `120000ms`，默认最大值为 `600000ms`。bootstrap 支持
-  `BASH_DEFAULT_TIMEOUT_MS` / `BASH_MAX_TIMEOUT_MS`，并把同一 timeout policy 注入 prompt、
-  schema、handler 和 tool executor cleanup watchdog。两个 env 均按十进制
+- foreground Bash 的 assistant handoff 预算固定为 `10000ms`，输入 timeout 只能缩短它，不能延长。bootstrap 的
+  `BASH_DEFAULT_TIMEOUT_MS` / `BASH_MAX_TIMEOUT_MS` 仍注入 prompt、schema、handler 和 tool executor cleanup watchdog；两个 env 均按十进制
   `parseInt` 语义解析；合法 max 取 `max(configuredMax, default)`，仅缺失或非法 max 才回退
   `max(600000, default)`。
-- 当 foreground Bash 到达 timeout 且命令可 background 时，运行中的子进程不会被 kill，而是被移交为 background task。
+- 当 foreground Bash 到达 10 秒 handoff 预算且命令可 background 时，运行中的子进程不会被 kill，而是被移交为 background task，模型继续当前 turn。
 - 首个原始 token 为 `sleep` 的命令不进入 timeout auto-background，仍按普通 foreground timeout 路径处理；因此 `sleep 1` / `sleep 1; echo` 不 eligible，而 `echo x; sleep 1` / `FOO=1 sleep 1` eligible。第一个顶层子命令是 `sleep N`（N ≥ 25）的前台命令在 `validateInput` 就被拒绝，不会启动（`apps/zcode-cli/docs/design/v2/tool/04-bash.md`「前台 sleep 拦截」）。
 - timeout auto-background 是 Bash 自有执行路径；它复用已有 background task events、task notification enqueue、runtime wake 和 runtime command queue，不在 `ExecutionPort` 上暴露通用 foreground promotion 方法，也不改变通用 `ExecutionPort.start()`。
 - timeout auto-background 的 Bash tool result 返回：
   - `status: "backgrounded"`
   - `backgroundTaskId`
   - output file path
-- timeout auto-background 不设置 `assistantAutoBackgrounded`，模型看到的是普通 background task 文案，不是 assistant blocking-budget 文案。
+- timeout auto-background 设置 `assistantAutoBackgrounded: true`，模型看到 10 秒 assistant blocking-budget 文案：继续其它工作或结束 turn，完成通知是唯一唤醒事件。
 - 普通 Bash 在 spawn 前异步打开 canonical output 一次，stdout/stderr 继承同一个 fd；
   spawn 后关闭父 fd，子进程直接写文件。前台、显式后台、超时转后台及 subagent Bash
   共用此路径；不创建 Node collector、WriteStream、逐 chunk decoder 或输出 data listener。

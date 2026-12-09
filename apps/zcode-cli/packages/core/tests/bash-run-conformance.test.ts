@@ -2,12 +2,24 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { type BashOutput, type ExecutionRequest, type ExecutionPort } from "@zcode/contracts";
+import {
+  type BashOutput,
+  type ExecutionRequest,
+  type ExecutionPort,
+  type ExecutionShellSelection,
+} from "@zcode/contracts";
 import { NodeExecutionAdapter } from "../../adapters/src/exec/index.js";
 import { bashHandler, bashToolEntry } from "../src/tool/handlers/bash.js";
 import type { ToolExecutionContext } from "../src/tool/types.js";
 
 let testRoot = "";
+
+// This suite proves Bash conformance regardless of the developer's login shell.
+const POSIX_BASH: ExecutionShellSelection = {
+  dialect: "posix",
+  source: "auto-detected",
+  display: { name: "bash" },
+};
 
 type BashBackgroundLifecycleExecutionPort = ExecutionPort & {
   runBashWithBackgroundLifecycle?: (
@@ -32,6 +44,7 @@ function createContext(
     spanId: options.agentId ?? "span_bash_conformance",
     abortSignal: new AbortController().signal,
     executionPort,
+    bashShellSelection: POSIX_BASH,
     workingDirectory: testRoot,
     workspaceRoot: testRoot,
     runtimeScope: options.agentId ? "subagent" : "main",
@@ -42,6 +55,43 @@ function createContext(
     },
   };
 }
+
+test.skipIf(process.platform === "win32")(
+  "zcode-cli Bash hands a running foreground command to the background after 10 seconds",
+  { timeout: 30_000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "zcode-bash-handoff-conformance-"));
+    const executionPort = new NodeExecutionAdapter({ outputRootDir: root });
+    testRoot = root;
+
+    try {
+      const startedAt = Date.now();
+      const output = (await bashHandler(
+        { command: "printf 'started'; sleep 10.4; printf 'completed'" },
+        {
+          ...createContext({}, executionPort),
+          toolCallId: "toolu_foreground_handoff_conformance",
+        },
+      )) as BashOutput;
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(output.status).toBe("backgrounded");
+      expect(output.assistantAutoBackgrounded).toBe(true);
+      expect(output.timedOutAfterMs).toBe(10_000);
+      expect(output.backgroundTaskId).toMatch(/^exec_/u);
+      // The model turn resumes at ten seconds; the process keeps running.
+      expect(elapsedMs).toBeGreaterThanOrEqual(9_500);
+      expect(elapsedMs).toBeLessThan(15_000);
+
+      const snapshot = await executionPort.waitForBackgroundTask(output.backgroundTaskId!);
+      expect(snapshot?.status).toBe("completed");
+      expect(snapshot?.result?.stdout.text).toBe("startedcompleted");
+    } finally {
+      await executionPort.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test.skipIf(process.platform === "win32")(
   "zcode-cli Bash explicit background survives timeout and parent abort with a real process",
@@ -231,6 +281,7 @@ test("zcode-cli Bash handler auto-backgrounds eligible foreground commands on ti
   expect(runBashWithBackgroundLifecycleCalled).toBe(true);
   expect(output.status).toBe("backgrounded");
   expect(output.backgroundTaskId).toBe("exec_auto_background");
+  // The fixture's 10 ms timeout is the handoff budget, not the 10 s assistant cap.
   expect(output.assistantAutoBackgrounded).toBeUndefined();
   expect(output.backgroundedByUser).toBeUndefined();
   expect(output.persistedOutputPath).toBe("/tmp/zcode-bash-output.log");
@@ -265,10 +316,7 @@ test("zcode-cli Bash handler does not auto-background sleep commands on timeout"
         timedOut: false,
       };
     },
-    async runBashWithBackgroundLifecycle(
-      _request: ExecutionRequest,
-      lifecycle: { mode: string },
-    ) {
+    async runBashWithBackgroundLifecycle(_request: ExecutionRequest, lifecycle: { mode: string }) {
       observedModes.push(lifecycle.mode);
       if (lifecycle.mode !== "manual") {
         throw new Error(`sleep must not use ${lifecycle.mode} lifecycle`);

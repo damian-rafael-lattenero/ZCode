@@ -34,6 +34,10 @@
 # (own session, survives the caller) with one less language.
 
 use lib/fork-ops.nu *
+# THE ONE HARD RESTART (the owner's 10/12): the fleet verb `restart-zcode`
+# owns the kill/open ladder — this deploy imports its close and open legs
+# instead of carrying a second copy of the macOS truths.
+use /Users/lattenero/Scripts/scripts/restart-zcode.nu [close-all open-app CloseOutcome]
 
 # The file's vocabulary: every value's role is in its signature, and no raw
 # scalar, record or list is spelled inline below.
@@ -233,25 +237,18 @@ def build-bundle [repo: RepoPath, fast: Flag]: nothing -> BuildProduct {
 # THE FORCE CLOSE (27/11, the owner's order after the 12:12 modal blocked a
 # bot-launched deploy for ~40 minutes: "force quit always ZCode, even if it
 # is running, from the Mac or from the bot"): the deploy never negotiates
-# with the quit-confirmation dialog. The graceful osascript quit rode
-# exactly the quit-event path where that dialog lives — measured today: it
-# canceled with -128, the script armed the waiter, and the phone saw no
-# notice for 40 minutes. Now: SIGTERM → ≤6 s → SIGKILL → ≤6 s. The sessions
-# store persists continuously, so nothing durable is lost; returns false
-# only for an unkillable process, which hands the decision to the armed
-# waiter as before.
+# with the quit-confirmation dialog. The kill lives in the fleet verb
+# `restart-zcode` now (the owner's 10/12: ONE hard restart for every
+# caller): `close-all` SIGKILLs the main, every helper and every CLI runner
+# in two bounded passes, no wait invented. The sessions store persists
+# continuously, so nothing durable is lost; false hands the decision to the
+# armed waiter as before.
 def quit-zcode []: nothing -> Flag {
     if not (zcode-running) { return true }
-    announce "🔒 force-closing ZCode for the swap — no dialogs, ≤12 s…"
-    let pids: PidList = (zcode-pids)
-    # A live app with an empty pid list is the 1/12 defect: the pid parse lied,
-    # the kill was a no-op and the swap landed under a running process. Refuse
-    # the arc instead of reporting a success nobody can see.
-    if ($pids | is-empty) {
-        print -e "[fork] ERROR: ZCode is running but its pid did not resolve — swap refused"
-        return false
-    }
-    force-kill-pids $pids | ignore
+    announce "🔒 force-closing ZCode for the swap — the hard way (no dialogs)…"
+    let closed: CloseOutcome = (close-all)
+    for line in $closed.lines { print $"[fork] ($line)" }
+    if not $closed.ok { return false }
     # The EFFECT is the receipt: the process is gone, not that a helper answered.
     # A zombie is dead (its comm is `<defunct>`, so zcode-pids ignores it) even
     # while kill -0 still succeeds until launchd reaps it.
@@ -355,7 +352,10 @@ def finalize-install [repo: RepoPath]: nothing -> nothing {
     if $r.exit_code != 0 {
         print -e "[fork] WARN: Diff Ask bootstrap failed — install it manually (Plugins → Personal)"
     }
-    ^open -a ZCode
+    # The reopen is the SAME leg `fleet restart-zcode` and the phone use.
+    if not (open-app) {
+        fail "[fork]" "open -a ZCode failed — the new build is installed but not launched"
+    }
     # `open`'s zero is not proof of a launch: LaunchServices bounces into an
     # already-running app that shares the bundle id and still exits 0. The
     # receipt is a LIVE pid whose text segment is THIS bundle — the swap

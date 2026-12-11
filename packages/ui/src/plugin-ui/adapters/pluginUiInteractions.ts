@@ -88,7 +88,12 @@ export function createPluginUiInteractions(
       if (getPluginUiSessionActions(input) !== actions)
         throw rpcError(JSON_RPC_UNAVAILABLE, "Session binding is no longer available");
       context.assertCurrent();
-      await actions.sendFollowUp({ prompt, source, ...(images.length > 0 ? { images } : {}) });
+      await actions.sendFollowUp({
+        prompt,
+        source,
+        ...(images.length > 0 ? { images } : {}),
+        ...(payload.requestedDelivery ? { requestedDelivery: payload.requestedDelivery } : {}),
+      });
     },
     async onUpdateModelContext(payload) {
       const text = concatMcpAppsTextContent(payload.content);

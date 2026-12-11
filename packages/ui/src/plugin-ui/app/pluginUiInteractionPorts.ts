@@ -18,6 +18,8 @@ export interface PluginUiInteractionCallbacks {
       prompt: string;
       content?: Array<Record<string, unknown>>;
       structuredContent?: unknown;
+      /** 面板要求的投递方式；缺省走会话既有的忙碌策略。 */
+      requestedDelivery?: "guide" | "interrupt";
     },
     context: { consumeUserGesture(): Promise<boolean>; assertCurrent(): void },
   ): Promise<void>;
@@ -40,6 +42,8 @@ const pluginUiMessageParamsSchema = z
     role: z.literal("user"),
     content: z.array(z.record(z.string(), z.unknown())).min(1),
     structuredContent: z.unknown().optional(),
+    /** 面板要求的投递方式；只认两个显式 steer 值，缺省走会话既有策略。 */
+    requestedDelivery: z.enum(["guide", "interrupt"]).optional(),
   })
   .loose();
 const pluginUiSetWidgetStateParamsSchema = z.object({ widgetState: z.unknown() }).loose();
@@ -84,6 +88,9 @@ export function wirePluginUiInteractions(
             content: params.content,
             ...(params.structuredContent !== undefined
               ? { structuredContent: params.structuredContent }
+              : {}),
+            ...(params.requestedDelivery !== undefined
+              ? { requestedDelivery: params.requestedDelivery }
               : {}),
           },
           {

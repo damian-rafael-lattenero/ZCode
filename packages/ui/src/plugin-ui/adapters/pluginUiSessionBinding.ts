@@ -11,7 +11,7 @@ export function createPluginUiSessionActions(
   port: PluginUiSessionCommandPort,
 ): PluginUiSessionActions {
   return {
-    async sendFollowUp({ prompt, source, images }) {
+    async sendFollowUp({ prompt, source, images, requestedDelivery }) {
       // S3：图片先上传拿 ref（与粘贴截图同链路），上传失败整条不发。
       const attachments = [];
       for (const [index, image] of (images ?? []).entries()) {
@@ -30,6 +30,7 @@ export function createPluginUiSessionActions(
       const result = await port.sendText(prompt, {
         source,
         ...(attachments.length > 0 ? { attachments } : {}),
+        ...(requestedDelivery ? { requestedDelivery } : {}),
       });
       // 修复：原发送入口正常 ACK 后返回 undefined；不能把已发送消息误报为失败。
       if (result === "blocked" || result === "confirmationRequired")

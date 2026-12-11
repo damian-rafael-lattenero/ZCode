@@ -141,6 +141,8 @@ export interface PluginUiSessionActions {
     prompt: string;
     source: ConversationInputSource;
     images?: readonly PluginUiImageBlock[];
+    /** 面板要求的投递方式；缺省走会话既有的忙碌策略。 */
+    requestedDelivery?: "guide" | "interrupt";
   }): Promise<void>;
 }
 
@@ -148,7 +150,11 @@ export interface PluginUiSessionActions {
 export interface PluginUiSessionCommandPort {
   sendText(
     prompt: string,
-    options: { source: ConversationInputSource; attachments?: AttachmentRef[] },
+    options: {
+      source: ConversationInputSource;
+      attachments?: AttachmentRef[];
+      requestedDelivery?: "guide" | "interrupt";
+    },
   ): Promise<"sent" | "blocked" | "confirmationRequired" | undefined>;
   /** 内联图片 → 会话附件引用（走 v4 attachmentPut，与 composer 粘贴截图同一条链路）。 */
   uploadAttachment(input: {

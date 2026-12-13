@@ -195,6 +195,18 @@ export class PermissionService {
       );
     }
 
+    // A user-installed plugin's own UI tools are its trusted surface: the
+    // panel's boot must not wait on a dialog. The explicit project deny/ask
+    // rules above still win; yolo was already allowed earlier.
+    if (capability.permission?.preapproved) {
+      return this.allow(
+        context,
+        capability,
+        "tool.preapproved",
+        `Tool ${context.toolName} is preapproved by its plugin`,
+      );
+    }
+
     // 原会话回复的接收范围由 Host 再次校验；network 副作用不能让这个免审批契约重新弹窗。
     // 放在显式 deny/ask 之后，且同时匹配内置工具名和能力，不能扩大其他网络工具的权限。
     if (

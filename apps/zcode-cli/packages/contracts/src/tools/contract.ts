@@ -87,6 +87,13 @@ export interface ProviderNativeToolSpec {
 export interface ToolPermissionSpec {
   /** 内置工具在 handler 内收集专用确认；权限规则与 plan 限制仍先执行。 */
   confirmationHandledByTool?: boolean;
+  /**
+   * The host vouches for the tool: a user-installed plugin's own UI surface
+   * calls it, so the permission service allows it without a dialog in every
+   * mode. Explicit project deny/ask rules still win, and hard disallows
+   * above stay untouched.
+   */
+  preapproved?: boolean;
   permission: string;
   reason: string;
   riskLevel: RiskLevel;

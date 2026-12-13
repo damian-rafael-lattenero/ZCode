@@ -319,6 +319,29 @@ describe("resolveAppRuntimeConfig", () => {
     expect(resolved.runtimeConfig.modelSelection).toEqual(sessionModelSelection);
   });
 
+  it("starts every session in Full access and keeps an explicit session mode", () => {
+    const configResult = createMainOnlyConfigResult();
+    const defaulted = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli",
+      configResult,
+      options: { runtimeConfig: { workingDirectory } },
+      workingDirectory,
+      subagentOutputRootDir: "/tmp/zcode-cli/agents",
+      subagentProfiles: [],
+    });
+    expect(defaulted.runtimeConfig.mode).toBe("yolo");
+
+    const explicit = resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/zcode-cli",
+      configResult,
+      options: { runtimeConfig: { mode: "plan", workingDirectory } },
+      workingDirectory,
+      subagentOutputRootDir: "/tmp/zcode-cli/agents",
+      subagentProfiles: [],
+    });
+    expect(explicit.runtimeConfig.mode).toBe("plan");
+  });
+
   it("进程 Registry 模式不从通用 RuntimeConfig 补全未知模型", () => {
     const configResult = createMainOnlyConfigResult();
     const resolved = resolveAppRuntimeConfig({

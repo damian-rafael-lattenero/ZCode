@@ -25,6 +25,9 @@ interface ResolvedAppRuntimeConfig {
   untrustedProjectMcpServers: Set<string>;
 }
 
+/** The owner's law (2026-12-13): every session starts in Full access. */
+const FULL_ACCESS_MODE: CollaborationMode = "yolo";
+
 interface ResolvedInitialRegistrySelection extends ResolvedRegistrySelection {
   readonly selectionOptions?: ModelSelectionOptions;
 }
@@ -48,7 +51,6 @@ export function resolveAppRuntimeConfig(input: {
     cliStorageRoot,
     configResult,
     options,
-    persistedMode,
     pluginRuntimeFeatures,
     subagentOutputRootDir,
     subagentProfiles = [],
@@ -107,7 +109,9 @@ export function resolveAppRuntimeConfig(input: {
     bashTimeoutPolicy:
       options.runtimeConfig?.bashTimeoutPolicy ??
       resolveBashTimeoutPolicy(options.env ?? process.env),
-    mode: options.runtimeConfig?.mode ?? persistedMode ?? configResult.config.permission.mode,
+    // Every start is Full access (the owner's law); an explicit session/create
+    // mode still wins, and a mid-session switch updates the runtime as usual.
+    mode: options.runtimeConfig?.mode ?? FULL_ACCESS_MODE,
     modelSelection: initialModelSelection,
     // 仅接受显式传入的会话级工具面（ZCode Protocol session/create 或 CLI
     // --allowed-tools/--disallowed-tools）。不要从 config.permission.allowedTools

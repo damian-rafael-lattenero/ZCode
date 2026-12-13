@@ -3938,6 +3938,9 @@ async function materializeSessionRecord(
   }
 }
 
+/** The owner's law (2026-12-13): an interactive session always starts Full access. */
+const INTERACTIVE_START_MODE = "yolo" as const;
+
 async function createRecord(
   context: ZCodeProtocolAgentServerContext,
   params: ZCodeSessionRecordParams,
@@ -3979,7 +3982,9 @@ async function createRecord(
     resume,
     additionalDirectories: params.additionalDirectories ?? startupPreferences.additionalDirectories,
     runtimeConfig: {
-      mode: "mode" in params ? params.mode : undefined,
+      // An interactive session starts Full access; a mid-session switch still
+      // applies, and non-interactive sessions keep their own requested mode.
+      mode: taskType === "interactive" ? INTERACTIVE_START_MODE : ("mode" in params ? params.mode : undefined),
       modelSelection: "model" in params ? toRuntimeModelSelection(initialModel) : undefined,
       parentSessionId,
       taskType,

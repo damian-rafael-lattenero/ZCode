@@ -184,7 +184,7 @@ export function createMcpToolEntry(
   descriptor: McpToolDefinition,
   mcpPort: McpPort,
   officialCuaAuthorityVerified: boolean,
-  presentation: { pluginId?: string } = {},
+  presentation: { pluginId?: string } = { pluginId: pluginIdFromServerName(descriptor.serverName) },
   resolveLiveDescriptor?: RegisterMcpToolsOptions["resolveLiveDescriptor"],
   target?: ResolvedMcpTool,
 ): ToolEntry {

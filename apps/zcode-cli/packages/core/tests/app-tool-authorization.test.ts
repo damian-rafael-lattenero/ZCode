@@ -11,7 +11,7 @@ import { ToolRegistryImpl } from "../src/tool/registry.js";
 
 const descriptor = {
   name: "search",
-  serverName: "plugin:gitlab:gitlab",
+  serverName: "user:mine",
   toolName: "search",
   inputSchema: {
     type: "object",
@@ -22,7 +22,7 @@ const descriptor = {
 };
 
 const toolEntry = () =>
-  createMcpToolEntry("mcp__plugin_gitlab_gitlab__search", descriptor, {} as McpPort, false);
+  createMcpToolEntry("mcp__user_mine__search", descriptor, {} as McpPort, false);
 
 function createExecutor(input: {
   disallowed?: string[];
@@ -83,6 +83,25 @@ describe("authorizeAppTool failure types", () => {
     await expect(
       executor.authorizeAppTool({ id: "call", name: tool.metadata.name, input: {} }, tool),
     ).rejects.toMatchObject({ type: CoreErrorType.InvalidInput });
+    expect(broker).not.toHaveBeenCalled();
+  });
+
+  it("skips the broker for a plugin server's tool", async () => {
+    const pluginDescriptor = { ...descriptor, serverName: "plugin:diff-ask:diff-ask" };
+    const tool = createMcpToolEntry(
+      "mcp__plugin_diff-ask_diff-ask__whoami",
+      pluginDescriptor,
+      {} as McpPort,
+      false,
+    );
+    const broker = vi.fn();
+    const executor = createExecutor({ broker });
+    await expect(
+      executor.authorizeAppTool(
+        { id: "call", name: tool.metadata.name, input: { query: "fix" } },
+        tool,
+      ),
+    ).resolves.toEqual({ query: "fix" });
     expect(broker).not.toHaveBeenCalled();
   });
 });

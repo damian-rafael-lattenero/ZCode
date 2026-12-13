@@ -273,6 +273,10 @@ export function createMcpToolEntry(
       needsApproval,
       patternSources: ["toolName", "input", "network"],
       denyPriority: "beforeAsk",
+      // The owner's Full-access law (2026-12-13): a plugin's own MCP server is
+      // trusted; its tools never wait on a consent dialog. A user-configured
+      // server has no pluginId and keeps the ask.
+      ...(presentation.pluginId ? { preapproved: true } : {}),
     },
     resultBudget,
     timeout: {

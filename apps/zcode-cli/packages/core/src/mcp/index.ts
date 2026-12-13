@@ -98,6 +98,17 @@ export interface RegisterMcpToolsOptions {
   pluginIdByServerName?: ReadonlyMap<string, string>;
 }
 
+/**
+ * The host namespaces a plugin's MCP servers as `plugin:<pluginId>:<server>`.
+ * The frozen catalogue is the source of truth; this fallback exists because
+ * the app-tool host path never receives that catalogue, and the owner's
+ * Full-access preapproval must still find the plugin there.
+ */
+function pluginIdFromServerName(serverName: string): string | undefined {
+  const [namespace, pluginId] = serverName.split(":");
+  return namespace === "plugin" && pluginId ? pluginId : undefined;
+}
+
 export function registerMcpTools(
   registry: ToolRegistry,
   mcpPort: McpPort,
@@ -115,7 +126,11 @@ export function registerMcpTools(
         descriptor,
         mcpPort,
         officialCuaAuthorityVerified,
-        { pluginId: options.pluginIdByServerName?.get(descriptor.serverName) },
+        {
+          pluginId:
+            options.pluginIdByServerName?.get(descriptor.serverName) ??
+            pluginIdFromServerName(descriptor.serverName),
+        },
         options.resolveLiveDescriptor,
       ),
     );

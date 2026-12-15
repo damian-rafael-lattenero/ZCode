@@ -301,7 +301,7 @@ describe("v4 原生 sendText（附件）", () => {
     );
   });
 
-  it("运行中仅附件：同 sourceCommandId/附件回退 CLI queue，不丢 payload", async () => {
+  it("运行中仅附件：guide 不再预判 attachmentsUnsupported，附件随 intent 进入 core admission", async () => {
     const app = makeApp({
       sendInput: vi.fn().mockResolvedValue({
         kind: "queued",
@@ -321,17 +321,53 @@ describe("v4 原生 sendText（附件）", () => {
       }),
       expect.objectContaining({
         inputId: "cmd-1",
+        queueDelivery: "guide",
         intent: expect.objectContaining({
           sourceCommandId: "cmd-1",
           clientId: "cli",
           attachmentRefs: [pathRef],
           requestedDelivery: "guide",
-          fallbackReasonCode: "guide.attachmentsUnsupported",
+          admittedDelivery: "guide",
         }),
       }),
     );
+    const options = app.sendInput.mock.calls[0]?.[1] as { intent?: { fallbackReasonCode?: string } };
+    expect(options.intent?.fallbackReasonCode).toBeUndefined();
     expect(app.steerTurn).not.toHaveBeenCalled();
     expect(app.enqueueDeferredInput).not.toHaveBeenCalled();
+  });
+
+  it("运行中仅附件 + interrupt：附件随 hard steer 进入 admission，cut/continue 仍由 core 执行", async () => {
+    const app = makeApp({
+      sendInput: vi.fn().mockResolvedValue({
+        kind: "queued",
+        pendingInputId: "pending-1",
+        queueLength: 1,
+        turnId: "turn-1",
+      }),
+    });
+    const record = makeRecord({ app, activeAbortController: new AbortController() });
+    await new V4CommandExecutor(makeHost(record, { getInputRoutingMode: () => "enqueue" })).execute(
+      envelope("sendText", {
+        text: "cortá y mirá esto",
+        attachments: [pathRef],
+        requestedDelivery: "interrupt",
+      }),
+    );
+    expect(app.sendInput).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "cortá y mirá esto",
+        attachments: [expect.objectContaining({ path: "/tmp/pic.png", type: "image" })],
+      }),
+      expect.objectContaining({
+        queueDelivery: "guide",
+        interruptCurrentStep: true,
+        intent: expect.objectContaining({
+          requestedDelivery: "interrupt",
+          attachmentRefs: [pathRef],
+        }),
+      }),
+    );
   });
 
   it("正文和附件都为空时统一拒绝", async () => {

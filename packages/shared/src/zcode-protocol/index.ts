@@ -2348,6 +2348,9 @@ export const zcodeSessionSendParamsSchema = z
     queryId: nonEmptyString.optional(),
     content: z.string(),
     attachments: z.array(jsonObjectSchema).optional(),
+    // Mid-turn delivery (same vocabulary as v4 sendText): bot/phone attachment inputs
+    // ride the legacy send with requestedDelivery so they can soft/hard steer too.
+    requestedDelivery: z.enum(["guide", "interrupt"]).optional(),
     browserAmbientContext: zcodeBrowserAmbientContextSchema.optional(),
     expectedRevision: z.number().int().nonnegative().optional(),
     expectedProviderRevision: nonEmptyString.optional(),

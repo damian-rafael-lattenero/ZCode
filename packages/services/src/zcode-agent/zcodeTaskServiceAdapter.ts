@@ -464,6 +464,9 @@ export function createZCodeTaskServiceAdapter(
           ...turnAttributionOf(params),
           toolDenylist: promptToolDenylist,
           botDeliveryTarget: params.botDeliveryTarget,
+          // Legacy session/send now carries the same guide/interrupt steering as v4
+          // sendText (attachments included); never drop the caller's delivery choice.
+          ...(params.requestedDelivery ? { requestedDelivery: params.requestedDelivery } : {}),
           ...(params.clientMode ? { clientMode: params.clientMode } : {}),
         });
       } else {

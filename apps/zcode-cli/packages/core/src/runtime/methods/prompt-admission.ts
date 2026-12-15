@@ -62,8 +62,10 @@ export async function admitPrompt(
 
     const activeTurn = this.activeTurn;
     const interruptRequested = options?.interruptCurrentStep === true;
+    // Attachments are steerable: steerTurn stores them on the pending input and the drain
+    // resolves them into the next model request, so an image/file soft or hard steer lands
+    // inside the running turn instead of being silently downgraded to a future queue item.
     const canSteer =
-      attachments === undefined &&
       activeTurn?.steerable === true &&
       (interruptRequested ||
         options?.queueDelivery === "guide" ||
@@ -73,6 +75,7 @@ export async function admitPrompt(
     if (canSteer) {
       const delivery = interruptRequested || options?.queueDelivery === "guide" ? "guide" : undefined;
       const steerResult = await this.steerTurn({
+        ...(attachments ? { attachments } : {}),
         automationId: options?.automationId,
         commandKind: options?.commandKind,
         delivery,
@@ -96,8 +99,7 @@ export async function admitPrompt(
       return steerResult;
     }
 
-    const delivery =
-      options?.queueDelivery === "guide" && attachments === undefined ? "guide" : "queue";
+    const delivery = options?.queueDelivery === "guide" ? "guide" : "queue";
     return await this.enqueueDeferredInput({
       attachments,
       automationId: options?.automationId,

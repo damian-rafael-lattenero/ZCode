@@ -1038,6 +1038,94 @@ describe("daemon local channel (B3a)", () => {
     client.destroy();
   });
 
+  it("a steer frame carries attachments so a photo/document can soft steer", async () => {
+    await startChannel();
+    const client = await connectAndHandshake();
+    client.send({
+      type: "steer",
+      id: "st-att",
+      taskId: "task-77",
+      text: "mirá esto",
+      attachments: [
+        {
+          id: "att-1",
+          kind: "image",
+          filename: "pic.png",
+          mimeType: "image/png",
+          sizeBytes: 123,
+          localPath: "/tmp/pic.png",
+        },
+      ],
+    } as never);
+    const result = await client.waitFor(
+      (message) => message.type === "inbound_result" && message.id === "st-att",
+    );
+    expect(taskService.sendPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-77",
+        content: "mirá esto",
+        requestedDelivery: "guide",
+        attachments: [
+          {
+            kind: "image",
+            filename: "pic.png",
+            mimeType: "image/png",
+            sizeBytes: 123,
+            localPath: "/tmp/pic.png",
+          },
+        ],
+      }),
+    );
+    expect(result).toMatchObject({ type: "inbound_result", id: "st-att", duplicate: false });
+    client.destroy();
+  });
+
+  it("an attachment-only steer frame is accepted (no body text)", async () => {
+    await startChannel();
+    const client = await connectAndHandshake();
+    client.send({
+      type: "steer",
+      id: "st-att-only",
+      taskId: "task-77",
+      text: "   ",
+      requestedDelivery: "interrupt",
+      attachments: [
+        {
+          id: "att-2",
+          kind: "file",
+          filename: "spec.md",
+          mimeType: "text/markdown",
+          sizeBytes: 12,
+          localPath: "/tmp/spec.md",
+        },
+      ],
+    } as never);
+    const result = await client.waitFor(
+      (message) => message.type === "inbound_result" && message.id === "st-att-only",
+    );
+    expect(taskService.sendPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-77",
+        content: "   ",
+        requestedDelivery: "interrupt",
+        attachments: [
+          expect.objectContaining({
+            kind: "file",
+            filename: "spec.md",
+            mimeType: "text/markdown",
+            localPath: "/tmp/spec.md",
+          }),
+        ],
+      }),
+    );
+    expect(result).toMatchObject({
+      type: "inbound_result",
+      id: "st-att-only",
+      duplicate: false,
+    });
+    client.destroy();
+  });
+
   it("a steer frame with an unknown requestedDelivery is refused (bad_request)", async () => {
     await startChannel();
     (taskService.sendPrompt as ReturnType<typeof vi.fn>).mockClear();

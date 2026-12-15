@@ -45,11 +45,13 @@ import {
   type ZCodeAccountAccess,
   type ZCodeStreamEvent,
   type DaemonChannelClientMessage,
+  type DaemonChannelInboundAttachment,
   type DaemonChannelCodingPlanGiftsResult,
   type DaemonChannelContextWindowResult,
   type DaemonChannelError,
   type DaemonChannelQuery,
   type DaemonChannelServerMessage,
+  type ZCodePromptAttachment,
 } from "@zcode/shared";
 import type { IBotsService } from "./bots.js";
 import type { IZCodeTaskService } from "../session/zcodeTaskService.js";
@@ -64,6 +66,39 @@ import { getZCodeDataRootDir } from "../paths.js";
 
 /** [fork] env kill-switch for the channel (default: enabled). */
 export const DAEMON_CHANNEL_DISABLE_ENV = "ZCODE_DAEMON_LOCAL_CHANNEL";
+
+/** Maps a wire attachment to the task service's prompt attachment shape (kind-discriminated). */
+function toPromptAttachments(
+  attachments: readonly DaemonChannelInboundAttachment[] | undefined,
+): ZCodePromptAttachment[] | undefined {
+  const mapped = attachments?.map((attachment): ZCodePromptAttachment => {
+    const base = {
+      filename: attachment.filename,
+      mimeType: attachment.mimeType,
+      ...(attachment.dataBase64 ? { dataBase64: attachment.dataBase64 } : {}),
+      ...(attachment.localPath ? { localPath: attachment.localPath } : {}),
+    };
+    switch (attachment.kind) {
+      case "image":
+        return {
+          kind: "image",
+          ...base,
+          ...(attachment.sizeBytes !== undefined ? { sizeBytes: attachment.sizeBytes } : {}),
+        };
+      case "video":
+        return {
+          kind: "video",
+          ...base,
+          ...(attachment.sizeBytes !== undefined ? { sizeBytes: attachment.sizeBytes } : {}),
+        };
+      case "audio":
+        return { kind: "audio", ...base };
+      case "file":
+        return { kind: "file", ...base, sizeBytes: attachment.sizeBytes ?? 0 };
+    }
+  });
+  return mapped && mapped.length > 0 ? mapped : undefined;
+}
 
 export interface DaemonLocalChannelDeps {
   botsService: IBotsService;
@@ -930,6 +965,9 @@ export function createDaemonLocalChannel(
           taskId: message.taskId,
           traceId: `daemon-ord-${message.id}`,
           content: message.text,
+          ...(toPromptAttachments(message.attachments)
+            ? { attachments: toPromptAttachments(message.attachments) }
+            : {}),
           clientId: connection.clientId ?? "daemon-channel",
           clientLabel: "daemon-channel-order",
         })
@@ -1105,12 +1143,12 @@ export function createDaemonLocalChannel(
     connection: DaemonConnection,
     message: Extract<DaemonChannelClientMessage, { type: "steer" }>,
   ): void {
-    if (!message.taskId || !message.text.trim()) {
+    if (!message.taskId || (!message.text.trim() && !message.attachments?.length)) {
       sendError(connection, connection.socket, {
         type: "error",
         id: message.id,
         code: "bad_request",
-        message: "steer requires taskId and text",
+        message: "steer requires taskId and text or attachments",
       });
       return;
     }
@@ -1129,11 +1167,13 @@ export function createDaemonLocalChannel(
       });
       return;
     }
+    const attachments = toPromptAttachments(message.attachments);
     void deps.zcodeTaskService
       .sendPrompt({
         taskId: message.taskId,
         traceId: `daemon-steer-${message.id}`,
         content: message.text,
+        ...(attachments ? { attachments } : {}),
         clientId: connection.clientId ?? "daemon-channel",
         clientLabel: "daemon-channel-steer",
         requestedDelivery,

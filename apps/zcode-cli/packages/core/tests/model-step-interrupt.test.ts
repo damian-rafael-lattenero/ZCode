@@ -188,6 +188,85 @@ describe("admitPrompt interruptCurrentStep", () => {
     expect(interruptActiveStep).not.toHaveBeenCalled();
     expect(enqueueDeferredInput).toHaveBeenCalledTimes(1);
   });
+
+  it("soft steer with attachments forwards them to steerTurn instead of falling back to queue", async () => {
+    const { runtime, steerTurn, enqueueDeferredInput } = busyRuntime(true);
+    const attachments = [
+      {
+        path: "/tmp/pic.png",
+        type: "image" as const,
+        filename: "pic.png",
+        mimeType: "image/png",
+        sizeBytes: 123,
+      },
+    ];
+
+    const result = await admitPrompt.call(runtime, "mirá esto", attachments as never, {
+      queueDelivery: "guide",
+    });
+
+    expect(result.kind).toBe("queued");
+    expect(steerTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        delivery: "guide",
+        input: "mirá esto",
+        attachments,
+      }),
+    );
+    expect(enqueueDeferredInput).not.toHaveBeenCalled();
+  });
+
+  it("hard steer with an attachment-only input enqueues the guide with the attachment, then cuts", async () => {
+    const { runtime, steerTurn, interruptActiveStep, enqueueDeferredInput } = busyRuntime(true);
+    const attachments = [
+      {
+        path: "/tmp/spec.md",
+        type: "file" as const,
+        filename: "spec.md",
+        mimeType: "text/markdown",
+        sizeBytes: 12,
+      },
+    ];
+
+    const result = await admitPrompt.call(runtime, "", attachments as never, {
+      interruptCurrentStep: true,
+      queueDelivery: "guide",
+    });
+
+    expect(result.kind).toBe("queued");
+    expect(steerTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ delivery: "guide", input: "", attachments }),
+    );
+    expect(interruptActiveStep).toHaveBeenCalledTimes(1);
+    expect(steerTurn.mock.invocationCallOrder[0]!).toBeLessThan(
+      interruptActiveStep.mock.invocationCallOrder[0]!,
+    );
+    expect(enqueueDeferredInput).not.toHaveBeenCalled();
+  });
+
+  it("non-steerable turn with attachments falls back to the ordinary queue with delivery guide", async () => {
+    const { runtime, steerTurn, interruptActiveStep, enqueueDeferredInput } = busyRuntime(false);
+    const attachments = [
+      {
+        path: "/tmp/pic.png",
+        type: "image" as const,
+        filename: "pic.png",
+        mimeType: "image/png",
+        sizeBytes: 123,
+      },
+    ];
+
+    const result = await admitPrompt.call(runtime, "mirá esto", attachments as never, {
+      queueDelivery: "guide",
+    });
+
+    expect(result.kind).toBe("queued");
+    expect(steerTurn).not.toHaveBeenCalled();
+    expect(interruptActiveStep).not.toHaveBeenCalled();
+    expect(enqueueDeferredInput).toHaveBeenCalledWith(
+      expect.objectContaining({ attachments, delivery: "guide" }),
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

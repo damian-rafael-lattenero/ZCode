@@ -456,6 +456,11 @@ export interface DaemonChannelSteerRequest {
   id: string;
   taskId: string;
   text: string;
+  /**
+   * Attachments ride the steer too (same shape as an inbound's): a photo/document
+   * soft- or hard-steered from the phone enters the running turn with the text.
+   */
+  attachments?: DaemonChannelInboundAttachment[];
   /** "guide" (default) or "interrupt"; absence keeps the old soft-steer behavior. */
   requestedDelivery?: "guide" | "interrupt";
 }

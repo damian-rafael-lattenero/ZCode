@@ -518,7 +518,8 @@ type SessionSendCompatField =
   | "offPeakTaskId"
   | "offPeakRunType"
   | "botDeliveryTarget"
-  | "toolDenylist";
+  | "toolDenylist"
+  | "requestedDelivery";
 
 const SESSION_CREATE_OPTIONAL_COMPAT_FIELDS = new Set<SessionCreateCompatField>([
   "persistence",
@@ -553,6 +554,9 @@ const SESSION_SEND_OPTIONAL_COMPAT_FIELDS = new Set<SessionSendCompatField>([
   "offPeakRunType",
   "botDeliveryTarget",
   "toolDenylist",
+  // Older CLI strict schemas reject the new steer field; stripping it retries as a plain
+  // send (busy → the legacy "already running" refusal, never a silent wrong delivery).
+  "requestedDelivery",
 ]);
 // onDynamicSessionEvent 建立上游订阅时若 getClient / sessionSubscribe 瞬时失败
 // （agent 进程刚启动、runtime 抛 "Session is not active" 竞态、transport 抖动），
@@ -916,6 +920,9 @@ function buildSessionSendParams(
     queryId: params.queryId,
     content: params.content,
     attachments: params.attachments,
+    ...(params.requestedDelivery !== undefined && !omittedFields.has("requestedDelivery")
+      ? { requestedDelivery: params.requestedDelivery }
+      : {}),
     ...(params.browserAmbientContext !== undefined && !omittedFields.has("browserAmbientContext")
       ? { browserAmbientContext: params.browserAmbientContext }
       : {}),

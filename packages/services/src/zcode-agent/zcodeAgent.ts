@@ -359,6 +359,8 @@ export interface ZCodeAgentSendPromptParamsBase extends ZCodeAgentSessionTarget 
   toolDenylist?: string[];
   /** Bot 来源 turn 的稳定回推地址；只在当前 turn 内供 CronCreate 读取。 */
   botDeliveryTarget?: ZCodeAutomationBotDeliveryTarget;
+  /** STEER: "guide" injects at the next boundary; "interrupt" cuts the running step. */
+  requestedDelivery?: "guide" | "interrupt";
 }
 
 export type ZCodeAgentSendPromptParams = ZCodeAgentSendPromptParamsBase &

@@ -209,7 +209,7 @@ user row 之后。
 
 ## 消息来源与 provider 投影（2026-09-11）
 
-CLI/runtime 是唯一队列与消费时机权威。只统一现有 human guide、主到子的 coordinator 消息、子到主的主动回信、后台任务通知；不新增 mailbox、channel、observer，不修改审批反馈、goal continuation、TODO 全量更新或强制续跑规则。用户带附件输入保留现有路径。
+CLI/runtime 是唯一队列与消费时机权威。只统一现有 human guide、主到子的 coordinator 消息、子到主的主动回信、后台任务通知；不新增 mailbox、channel、observer，不修改审批反馈、goal continuation、TODO 全量更新或强制续跑规则。带附件的用户 steer 与纯文本走同一条 turn steering 路径：附件随 pending input 保存，drain 时由 `resolveTurnAttachments` 解析进下一次 model request。
 
 ```text
 Desktop continuous --+

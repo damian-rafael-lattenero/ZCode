@@ -82,11 +82,13 @@ export function inputIntentMetadata(
     requestedDelivery: options.requestedDelivery,
     admittedDelivery:
       options.admittedDelivery ??
-      (options.requestedDelivery === "guide"
-        ? "guide"
-        : options.requestedDelivery === "queue"
-          ? "queue"
-          : "startNow"),
+      (options.fallbackReasonCode
+        ? "queue"
+        : options.requestedDelivery === "guide"
+          ? "guide"
+          : options.requestedDelivery === "queue"
+            ? "queue"
+            : "startNow"),
     ...(options.fallbackReasonCode ? { fallbackReasonCode: options.fallbackReasonCode } : {}),
     ...(options.attachmentRefs ? { attachmentRefs: [...options.attachmentRefs] } : {}),
     ...(options.genUiContext !== undefined ? { genUiContext: options.genUiContext } : {}),

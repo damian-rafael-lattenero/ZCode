@@ -32,6 +32,47 @@ describe("v4 input admission canonical intent", () => {
       ).toMatchObject({ text: "question", genUiContext });
     }
   });
+  it("sendText admission 保留显式 requestedDelivery（guide/interrupt），附件也不再预判退化", () => {
+    expect(
+      resolveInputCommandForAdmission(
+        envelope("sendText", {
+          text: "mirá la imagen",
+          requestedDelivery: "guide",
+          attachments: [{ ref: "/tmp/pic.png", fileName: "pic.png", mime: "image/png", bytes: 123 }],
+        }),
+        "s-parent",
+        vi.fn(),
+      ),
+    ).toMatchObject({
+      requestedDelivery: "guide",
+      attachments: [expect.objectContaining({ ref: "/tmp/pic.png" })],
+    });
+    expect(
+      resolveInputCommandForAdmission(
+        envelope("sendText", { text: "cortá y leé", requestedDelivery: "interrupt" }),
+        "s-parent",
+        vi.fn(),
+      ),
+    ).toMatchObject({ requestedDelivery: "interrupt" });
+  });
+
+  it("inputIntentMetadata: fallbackReasonCode 存在时 admittedDelivery 固定为 queue", () => {
+    expect(
+      inputIntentMetadata(
+        envelope("sendText", { text: "fallback" }),
+        {
+          text: "fallback",
+          requestedDelivery: "guide",
+          fallbackReasonCode: "guide.turnNotSteerable",
+        },
+      ),
+    ).toMatchObject({
+      requestedDelivery: "guide",
+      admittedDelivery: "queue",
+      fallbackReasonCode: "guide.turnNotSteerable",
+    });
+  });
+
   it("gateway admission 接线包含 compact/edit/retry，排除非输入命令", () => {
     expect(isConversationInputAdmissionCommand("compact")).toBe(true);
     expect(isConversationInputAdmissionCommand("editUserQuery")).toBe(true);

@@ -2363,7 +2363,9 @@ export async function sendPrompt(context: ZCodeProtocolAgentServerContext, rawPa
   }
   assertExpectedRevision(record, params.expectedRevision);
   assertExpectedProviderRevision(context, record, params.expectedProviderRevision);
-  if (record.activeAbortController) {
+  const requestedDelivery = params.requestedDelivery;
+  const activePrompt = Boolean(record.activeAbortController);
+  if (activePrompt && !requestedDelivery) {
     context.logger?.warn("ZCode Protocol session/send rejected: active prompt exists", {
       inputId: params.inputId,
       queryId: params.queryId,
@@ -2393,16 +2395,6 @@ export async function sendPrompt(context: ZCodeProtocolAgentServerContext, rawPa
     // 才把它提升为普通 session，让后续 list/syncer/task index 按真实任务处理。
     record.persistence = "immediate";
   }
-  const abortController = new AbortController();
-  record.activeAbortController = abortController;
-  context.logger?.info("ZCode Protocol session/send accepted", {
-    attachmentCount: params.attachments?.length ?? 0,
-    inputId: params.inputId,
-    queryId: params.queryId,
-    sessionId: params.sessionId,
-    textLength: params.content.length,
-    workspacePath: record.workspace.workspacePath,
-  });
   const inputId = params.inputId ?? (params.modelSelection ? crypto.randomUUID() : undefined);
   // 旧附件载荷也经同一个 canonical intent 固定本次选择，不先改 Session。这里只借用
   // 公共 metadata 构造器（非 V4 ACK/重放入口）；无 V4 admission 的序号沿既有值 0。
@@ -2423,11 +2415,58 @@ export async function sendPrompt(context: ZCodeProtocolAgentServerContext, rawPa
           },
           {
             text: params.content,
-            requestedDelivery: "startNow",
+            requestedDelivery: requestedDelivery ?? "startNow",
             modelSelection: admittedModelSelection,
           },
         )
       : undefined;
+  if (requestedDelivery && activePrompt) {
+    // Bot/phone attachment inputs arrive through the legacy session/send. While a turn
+    // runs, a requestedDelivery (guide/interrupt) steers the SAME core admission path as
+    // v4 sendText — attachments included — instead of rejecting with "already running".
+    const admission = await record.app.sendInput(
+      {
+        attachments: mapProtocolPromptAttachments(params.attachments),
+        text: params.content,
+      },
+      {
+        ...(intent ? { intent } : {}),
+        ...(inputId ? { inputId } : {}),
+        ...((params.queryId ?? inputId)
+          ? { queryId: (params.queryId ?? inputId) as QueryId }
+          : {}),
+        queueDelivery: "guide",
+        ...(requestedDelivery === "interrupt" ? { interruptCurrentStep: true } : {}),
+        ...(params.browserAmbientContext
+          ? { browserAmbientContext: params.browserAmbientContext }
+          : {}),
+        ...(params.toolDenylist ? { toolDisallowlist: params.toolDenylist } : {}),
+      },
+    );
+    if (admission.kind === "rejected") {
+      throw new ProtocolRequestError(-32010, `Prompt admission rejected: ${admission.reason}`);
+    }
+    context.logger?.info("ZCode Protocol session/send steer accepted", {
+      attachmentCount: params.attachments?.length ?? 0,
+      admission: admission.kind,
+      inputId,
+      requestedDelivery,
+      sessionId: params.sessionId,
+      textLength: params.content.length,
+      workspacePath: record.workspace.workspacePath,
+    });
+    return afterPromptAccepted(context, record, "prompt_steered");
+  }
+  const abortController = new AbortController();
+  record.activeAbortController = abortController;
+  context.logger?.info("ZCode Protocol session/send accepted", {
+    attachmentCount: params.attachments?.length ?? 0,
+    inputId: params.inputId,
+    queryId: params.queryId,
+    sessionId: params.sessionId,
+    textLength: params.content.length,
+    workspacePath: record.workspace.workspacePath,
+  });
   void runWithSessionResidencyFinalization(record, () =>
     runPromptTurnInBackground(context, record, {
       abortController,

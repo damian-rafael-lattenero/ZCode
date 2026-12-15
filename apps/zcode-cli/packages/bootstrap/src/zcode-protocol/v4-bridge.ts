@@ -349,6 +349,7 @@ export function resolveInputCommandForAdmission(
       inputOrigin?: "desktop" | "mobile";
       conversationQuotes?: import("@zcode/contracts").TurnInputIntentMetadata["conversationQuotes"];
       botGroupSource?: ConversationInputIntent["botGroupSource"];
+      requestedDelivery?: ConversationInputIntent["delivery"]["requested"];
     };
     return {
       kind: envelope.type,
@@ -361,6 +362,9 @@ export function resolveInputCommandForAdmission(
       ...(payload.inputOrigin ? { inputOrigin: payload.inputOrigin } : {}),
       ...(payload.conversationQuotes ? { conversationQuotes: payload.conversationQuotes } : {}),
       ...(payload.botGroupSource ? { botGroupSource: payload.botGroupSource } : {}),
+      // The admission ledger must record the delivery the user actually chose
+      // (guide/interrupt/queue/startNow), not only the routing-derived default.
+      ...(payload.requestedDelivery ? { requestedDelivery: payload.requestedDelivery } : {}),
     };
   }
   if (envelope.type === "compact") {
@@ -881,11 +885,11 @@ export function createConversationV4Gateway(
               ? "guide"
               : "startNow");
       const attachmentRefs = input.attachments;
-      const fallbackReasonCode =
-        input.fallbackReasonCode ??
-        (requestedDelivery === "guide" && attachmentRefs.length > 0
-          ? "guide.attachmentsUnsupported"
-          : undefined);
+      // Guide is supported with attachments now (core admission steers them into the
+      // running turn); the pre-execution ledger no longer pre-marks that fallback. The
+      // real TurnSteerQueued event idempotently updates the record with the runtime's
+      // actual delivery and fallback reason.
+      const fallbackReasonCode = input.fallbackReasonCode;
       const admittedDelivery =
         input.admittedDelivery ??
         (fallbackReasonCode

@@ -73,6 +73,18 @@ describe("v4 input admission canonical intent", () => {
     });
   });
 
+  it("inputIntentMetadata: interrupt 请求记录为 admitted guide（schema 只接受 guide/queue/startNow）", () => {
+    expect(
+      inputIntentMetadata(envelope("sendText", { text: "cortá" }), {
+        text: "cortá",
+        requestedDelivery: "interrupt",
+      }),
+    ).toMatchObject({
+      requestedDelivery: "interrupt",
+      admittedDelivery: "guide",
+    });
+  });
+
   it("gateway admission 接线包含 compact/edit/retry，排除非输入命令", () => {
     expect(isConversationInputAdmissionCommand("compact")).toBe(true);
     expect(isConversationInputAdmissionCommand("editUserQuery")).toBe(true);

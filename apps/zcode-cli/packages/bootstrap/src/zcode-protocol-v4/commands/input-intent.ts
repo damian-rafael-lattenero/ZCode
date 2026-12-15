@@ -84,7 +84,7 @@ export function inputIntentMetadata(
       options.admittedDelivery ??
       (options.fallbackReasonCode
         ? "queue"
-        : options.requestedDelivery === "guide"
+        : options.requestedDelivery === "guide" || options.requestedDelivery === "interrupt"
           ? "guide"
           : options.requestedDelivery === "queue"
             ? "queue"

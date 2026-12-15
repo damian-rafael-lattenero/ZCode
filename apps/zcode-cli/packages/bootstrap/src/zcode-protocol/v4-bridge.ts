@@ -444,7 +444,13 @@ function buildForkInitialInput(
   const fallbackReasonCode = input.fallbackReasonCode;
   const admitted =
     input.admittedDelivery ??
-    (fallbackReasonCode ? "queue" : requested === "auto" ? "startNow" : requested);
+    (fallbackReasonCode
+      ? "queue"
+      : requested === "auto"
+        ? "startNow"
+        : requested === "interrupt"
+          ? "guide"
+          : requested);
   const intent = conversationInputIntentSchema.parse({
     sourceCommandId: envelope.commandId,
     queueItemId: admission.queueItemId,
@@ -896,7 +902,9 @@ export function createConversationV4Gateway(
           ? "queue"
           : requestedDelivery === "auto"
             ? "startNow"
-            : requestedDelivery);
+            : requestedDelivery === "interrupt"
+              ? "guide"
+              : requestedDelivery);
       const conversationInputIntent = conversationInputIntentSchema.parse({
         ...(input.inputOrigin ? { inputOrigin: input.inputOrigin } : {}),
         ...(input.conversationQuotes ? { conversationQuotes: input.conversationQuotes } : {}),
@@ -917,7 +925,7 @@ export function createConversationV4Gateway(
         order: { admissionSeq: admission.admissionSeq },
         steer: fallbackReasonCode
           ? { state: "fellBack", reasonCode: fallbackReasonCode }
-          : requestedDelivery === "guide"
+          : requestedDelivery === "guide" || requestedDelivery === "interrupt"
             ? { state: "submitting" }
             : { state: "notRequested" },
         dispatch: { state: "admitted" },

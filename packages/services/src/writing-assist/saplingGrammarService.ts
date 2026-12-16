@@ -69,6 +69,11 @@ export function createSaplingGrammarService(
   options: SaplingGrammarServiceOptions,
 ): IWritingAssistService {
   const logger = options.logger ?? createServiceLogger("writing-assist");
+  /**
+   * In-flight checks keyed by the client's requestId. RPC cannot serialize
+   * AbortSignal, so cancellation crosses the boundary as a second RPC call.
+   */
+  const activeChecks = new Map<string, AbortController>();
 
   async function requestChunk(
     apiKey: string,
@@ -190,48 +195,61 @@ export function createSaplingGrammarService(
   return {
     async checkGrammar(params) {
       const startedAt = Date.now();
-      let apiKey: string | null;
+      const controller = new AbortController();
+      if (params.requestId) {
+        activeChecks.set(params.requestId, controller);
+      }
       try {
-        apiKey = (await options.getApiKey())?.trim() ?? null;
-      } catch (error) {
-        logger.warn(undefined, "could not read the Sapling credential", {
-          code: "failed",
-          errorName: error instanceof Error ? error.name : "unknown",
+        let apiKey: string | null;
+        try {
+          apiKey = (await options.getApiKey())?.trim() ?? null;
+        } catch (error) {
+          logger.warn(undefined, "could not read the Sapling credential", {
+            code: "failed",
+            errorName: error instanceof Error ? error.name : "unknown",
+          });
+          return errorOutcome("failed", "Credential store unavailable");
+        }
+        if (!apiKey) {
+          return errorOutcome("not-configured", "No Sapling API key is configured");
+        }
+        if (!params.text.trim()) {
+          return { ok: true, value: { edits: [], ignoredSentenceCount: 0 } };
+        }
+        const boundedText =
+          params.text.length > SAPLING_MAX_TEXT_CHARS
+            ? params.text.slice(0, SAPLING_MAX_TEXT_CHARS)
+            : params.text;
+        const chunks = splitTextIntoChunks(boundedText);
+        const edits: SaplingGrammarEdit[] = [];
+        let ignoredSentenceCount = 0;
+        for (const chunk of chunks) {
+          if (controller.signal.aborted) {
+            return errorOutcome("cancelled", "Sapling request cancelled");
+          }
+          const outcome = await requestChunk(apiKey, chunk, controller.signal);
+          if (!outcome.ok) {
+            return outcome;
+          }
+          edits.push(...outcome.value.edits);
+          ignoredSentenceCount += outcome.value.ignoredSentenceCount;
+        }
+        logger.debug(undefined, "sapling grammar check completed", {
+          chars: boundedText.length,
+          chunks: chunks.length,
+          edits: edits.length,
+          ignoredSentenceCount,
+          durationMs: Date.now() - startedAt,
         });
-        return errorOutcome("failed", "Credential store unavailable");
-      }
-      if (!apiKey) {
-        return errorOutcome("not-configured", "No Sapling API key is configured");
-      }
-      if (!params.text.trim()) {
-        return { ok: true, value: { edits: [], ignoredSentenceCount: 0 } };
-      }
-      const boundedText =
-        params.text.length > SAPLING_MAX_TEXT_CHARS
-          ? params.text.slice(0, SAPLING_MAX_TEXT_CHARS)
-          : params.text;
-      const chunks = splitTextIntoChunks(boundedText);
-      const edits: SaplingGrammarEdit[] = [];
-      let ignoredSentenceCount = 0;
-      for (const chunk of chunks) {
-        if (params.signal?.aborted) {
-          return errorOutcome("cancelled", "Sapling request cancelled");
+        return { ok: true, value: { edits, ignoredSentenceCount } };
+      } finally {
+        if (params.requestId && activeChecks.get(params.requestId) === controller) {
+          activeChecks.delete(params.requestId);
         }
-        const outcome = await requestChunk(apiKey, chunk, params.signal);
-        if (!outcome.ok) {
-          return outcome;
-        }
-        edits.push(...outcome.value.edits);
-        ignoredSentenceCount += outcome.value.ignoredSentenceCount;
       }
-      logger.debug(undefined, "sapling grammar check completed", {
-        chars: boundedText.length,
-        chunks: chunks.length,
-        edits: edits.length,
-        ignoredSentenceCount,
-        durationMs: Date.now() - startedAt,
-      });
-      return { ok: true, value: { edits, ignoredSentenceCount } };
+    },
+    async cancelGrammarCheck(params) {
+      activeChecks.get(params.requestId)?.abort();
     },
   };
 }

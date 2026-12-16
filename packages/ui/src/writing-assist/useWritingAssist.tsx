@@ -46,6 +46,16 @@ const DEFAULT_VALUE: WritingAssistValue = {
 
 export const WritingAssistContext = createContext<WritingAssistValue>(DEFAULT_VALUE);
 
+let nextWritingAssistRequestId = 0;
+
+function createWritingAssistRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  nextWritingAssistRequestId += 1;
+  return `writing-assist-${nextWritingAssistRequestId}`;
+}
+
 export function useWritingAssist(): WritingAssistValue {
   return useContext(WritingAssistContext);
 }
@@ -79,23 +89,46 @@ export function WritingAssistProvider({ children }: { children: ReactNode }) {
       return null;
     }
     return async (text, signal) => {
-      const outcome = await writingAssistService.checkGrammar({
-        text,
-        ...(signal ? { signal } : {}),
-      });
-      if (!outcome.ok) {
+      if (signal?.aborted) {
+        return {
+          ok: false,
+          error: { code: "cancelled", message: "Sapling request cancelled" },
+        };
+      }
+      const requestId = createWritingAssistRequestId();
+      const cancel = () => {
+        void writingAssistService
+          .cancelGrammarCheck({ requestId })
+          .catch(() => undefined);
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        const outcome = await writingAssistService.checkGrammar({ text, requestId });
+        if (!outcome.ok) {
+          return {
+            ok: false,
+            error: {
+              code: toWritingAssistErrorCode(outcome.error.code),
+              message: outcome.error.message,
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: mapSaplingEditsToIssues(outcome.value.edits, text),
+        };
+      } catch (error) {
         return {
           ok: false,
           error: {
-            code: toWritingAssistErrorCode(outcome.error.code),
-            message: outcome.error.message,
+            code: "failed",
+            message:
+              error instanceof Error ? error.message : "Writing assist request failed",
           },
         };
+      } finally {
+        signal?.removeEventListener("abort", cancel);
       }
-      return {
-        ok: true,
-        value: mapSaplingEditsToIssues(outcome.value.edits, text),
-      };
     };
   }, [writingAssistService]);
 

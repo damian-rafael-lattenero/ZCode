@@ -46,7 +46,13 @@ export type SaplingGrammarCheckOutcome =
  * host credential store and uses the host's proxy/CA-aware network stack.
  */
 export interface IWritingAssistService {
-  checkGrammar(params: { text: string; signal?: AbortSignal }): Promise<SaplingGrammarCheckOutcome>;
+  checkGrammar(params: {
+    text: string;
+    /** Optional client-generated id so cancellation can cross the RPC boundary. */
+    requestId?: string;
+  }): Promise<SaplingGrammarCheckOutcome>;
+  /** Abort an in-flight check started with the same requestId (best effort). */
+  cancelGrammarCheck(params: { requestId: string }): Promise<void>;
 }
 
 export const IWritingAssistService = createServiceDescriptor<IWritingAssistService>(

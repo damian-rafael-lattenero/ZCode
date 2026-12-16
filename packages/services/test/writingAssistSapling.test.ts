@@ -221,7 +221,7 @@ describe("writing-assist Sapling host service", () => {
     }
   });
 
-  it("returns cancelled when the caller aborts an in-flight request", async () => {
+  it("cancels an in-flight request by requestId", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener(
@@ -233,15 +233,12 @@ describe("writing-assist Sapling host service", () => {
         );
       });
     });
-    const controller = new AbortController();
-    const pending = serviceWithFetch(fetchImpl).checkGrammar({
-      text: "Hello world.",
-      signal: controller.signal,
-    });
+    const service = serviceWithFetch(fetchImpl);
+    const pending = service.checkGrammar({ text: "Hello world.", requestId: "check-1" });
     await vi.waitFor(() => {
       expect(fetchImpl).toHaveBeenCalledTimes(1);
     });
-    controller.abort();
+    await service.cancelGrammarCheck({ requestId: "check-1" });
     const result = await pending;
     expect(result).toEqual({
       ok: false,

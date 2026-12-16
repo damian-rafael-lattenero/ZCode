@@ -108,6 +108,23 @@ describe("composer writing assist", () => {
     async () => {
       const original = "I say the corrector are great.";
       await waitForDefaultWorkspaceReady(30_000);
+      // Clear leftover Harper squiggles so the wait observes the Sapling issue.
+      // "This is the test." is lint-clean for Harper ("OK" would be flagged).
+      await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, "This is the test.", {
+        stabilizeLexicalCaretAtEnd: true,
+        timeout: 15_000,
+      });
+      await browser.waitUntil(
+        async () =>
+          await browser.execute(
+            (selector) => document.querySelectorAll(selector).length === 0,
+            SQUIGGLE,
+          ),
+        {
+          timeout: 10_000,
+          timeoutMsg: "stale grammar squiggles did not clear before the Sapling test",
+        },
+      );
       await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, original, {
         stabilizeLexicalCaretAtEnd: true,
         timeout: 15_000,

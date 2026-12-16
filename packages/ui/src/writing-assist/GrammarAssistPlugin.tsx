@@ -283,6 +283,74 @@ function readSelectionSpan(
   });
 }
 
+function domBoundaryToTextOffset(
+  editor: LexicalEditor,
+  segments: readonly TextSegment[],
+  node: Node,
+  offset: number,
+): number | null {
+  for (const segment of segments) {
+    const element = editor.getElementByKey(segment.nodeKey);
+    if (!element) {
+      continue;
+    }
+    const textNode = findTextDomNode(element);
+    if (!textNode) {
+      continue;
+    }
+    const length = textNode.textContent?.length ?? 0;
+    if (node === textNode) {
+      return segment.start + Math.max(0, Math.min(length, offset));
+    }
+    if (node === element) {
+      return segment.start + (offset > 0 ? length : 0);
+    }
+  }
+  return null;
+}
+
+/**
+ * DOM selection is updated synchronously by the browser before the click
+ * event; Lexical's editor state selection can lag behind by a tick, which made
+ * clicks on a freshly underlined word miss the popover.
+ */
+function readDomSelectionSpan(
+  editor: LexicalEditor,
+  textMap: EditorTextMap,
+): TextSpan | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) {
+    return null;
+  }
+  const range = selection.getRangeAt(0);
+  const anchor = domBoundaryToTextOffset(
+    editor,
+    textMap.segments,
+    range.startContainer,
+    range.startOffset,
+  );
+  const focus = domBoundaryToTextOffset(
+    editor,
+    textMap.segments,
+    range.endContainer,
+    range.endOffset,
+  );
+  if (anchor === null || focus === null) {
+    return null;
+  }
+  return { start: Math.min(anchor, focus), end: Math.max(anchor, focus) };
+}
+
+function readActiveSelectionSpan(
+  editor: LexicalEditor,
+  textMap: EditorTextMap,
+): TextSpan | null {
+  return readDomSelectionSpan(editor, textMap) ?? readSelectionSpan(editor, textMap);
+}
+
 function findIssueForSelection(
   issues: readonly WritingIssue[],
   selection: TextSpan,
@@ -338,7 +406,7 @@ export function GrammarAssistPlugin({
   const getRewriteTarget = useCallback(
     (overrideSpan?: TextSpan, overrideAnchorRect?: DOMRect): RewriteTarget | null => {
       const map = textMapRef.current;
-      const selection = readSelectionSpan(editor, map);
+      const selection = readActiveSelectionSpan(editor, map);
       let span: TextSpan;
       if (overrideSpan) {
         span = findSentenceRangeAt(map.text, overrideSpan.start);
@@ -505,7 +573,7 @@ export function GrammarAssistPlugin({
         setIssuePopup(null);
         return;
       }
-      const selection = readSelectionSpan(editor, textMapRef.current);
+      const selection = readActiveSelectionSpan(editor, textMapRef.current);
       const match = selection ? findIssueForSelection(latest.issues, selection) : null;
       if (!match) {
         setIssuePopup(null);

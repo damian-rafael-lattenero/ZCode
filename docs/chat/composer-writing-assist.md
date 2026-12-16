@@ -170,7 +170,8 @@ useWritingAssist() ── enabled, lint, rewriteSentence│
 | Scenario | Input | Expected |
 | --- | --- | --- |
 | Spelling suggestion | `This is teh test.` in composer | issue on `teh`; applying suggestion → `This is the test.` (one undo step) |
-| Grammar issue | `She go to the store yesterday.` | Harper `Agreement` issue on `go` (span 22–24), replacement `goes` |
+| Grammar issue | `She go to the store yesterday.` | Harper `Agreement` issue on `go` (span 22–24), replacement `goes`; Sapling replaces with `went` and wins the same-span merge |
+| Sapling sentence grammar | `I say the corrector are great.` | Harper returns no lint (noun-verb agreement gap); Sapling Edits returns `corrector` → `correctors` (`R:NOUN:NUM`). Sapling's minimal edit is grammatical but changes number; it does not guarantee the intended `corrector is` wording. |
 | Sentence rewrite | `The report was written by me.` + rewrite shortcut | card lists 2–3 rewrites; applying one replaces the sentence as one edit; original remains on undo |
 | Native text field | same spelling error in a shared `Textarea` | underline overlay appears; applying updates the value and fires `onChange` |
 | Excluded fields | `type="password"`, API-key input (`TECHNICAL_INPUT_ATTRIBUTES`), search input, disabled/readOnly field | no underline, no popover, no rewrite |
@@ -196,8 +197,12 @@ useWritingAssist() ── enabled, lint, rewriteSentence│
 - Engineering gates from `FORK.md`: `pnpm typecheck`, `pnpm lint`,
   `pnpm architecture:check --changed` (all green on 2026-12-16).
 - Desktop E2E spec: `packages/desktop/test/e2e/ui-shell/composer/writing-assist.test.ts`
-  (WebdriverIO with the real app build: Harper typo underline/popover/apply plus
-  a live Sapling sentence-grammar test that runs when
-  `ZCODE_E2E_SAPLING_API_KEY` is provided to the runner).
+  (WebdriverIO with the real app build: **3 passing** on 2026-12-16 — Harper
+  typo underline, issue popover apply, and live Sapling sentence grammar
+  `I say the corrector are great.` → `I say the correctors are great.` when
+  `ZCODE_E2E_SAPLING_API_KEY` is provided to the runner). The click handler
+  reads the DOM selection before Lexical's editor selection (one-tick lag
+  caused missed popover clicks), and host cancellation crosses RPC as
+  `requestId` + `cancelGrammarCheck` because `AbortSignal` is not serializable.
 - No deploy/bundle is performed from the session; the owner builds and installs via
   `scripts/build-install.nu`.

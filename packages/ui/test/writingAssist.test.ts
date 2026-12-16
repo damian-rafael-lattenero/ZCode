@@ -8,7 +8,10 @@ import type { IServiceAccessor } from "@zcode/services";
 import { Input } from "@/components/ui/input.js";
 import { ZCodeIntlProvider } from "@/i18n/IntlProvider.js";
 import { mapHarperLints } from "@/writing-assist/harperMapping.js";
-import { shouldAssistNativeControl, replaceNativeControlSpan } from "@/writing-assist/nativeAssist.js";
+import {
+  shouldAssistNativeControl,
+  replaceNativeControlSpan,
+} from "@/writing-assist/nativeAssist.js";
 import {
   buildRewriteMessages,
   parseRewriteResponse,
@@ -103,14 +106,15 @@ function ControlledInput({
   );
 }
 
-function renderField(params: Omit<Parameters<typeof ControlledInput>[0], "lint" | "rewriteSentence"> & {
-  lint?: WritingLintFunction;
-  rewriteSentence?: RewriteSentenceFunction;
-}) {
+function renderField(
+  params: Omit<Parameters<typeof ControlledInput>[0], "lint" | "rewriteSentence"> & {
+    lint?: WritingLintFunction;
+    rewriteSentence?: RewriteSentenceFunction;
+  },
+) {
   const lint = params.lint ?? (() => emptyLint());
   const rewriteSentence =
-    params.rewriteSentence ??
-    (async () => ({ ok: true as const, value: [] }));
+    params.rewriteSentence ?? (async () => ({ ok: true as const, value: [] }));
   return render(
     createElement(
       ZCodeIntlProvider,
@@ -283,9 +287,7 @@ describe("writing-assist native eligibility and replacement", () => {
     expect(shouldAssistNativeControl({ kind: "input", disabled: true })).toBe(false);
     expect(shouldAssistNativeControl({ kind: "textarea", readOnly: true })).toBe(false);
     expect(shouldAssistNativeControl({ kind: "input", spellCheck: false })).toBe(false);
-    expect(
-      shouldAssistNativeControl({ kind: "input", grammarCheck: "off" }),
-    ).toBe(false);
+    expect(shouldAssistNativeControl({ kind: "input", grammarCheck: "off" })).toBe(false);
   });
 
   it("replaces a native span and dispatches an input event", () => {
@@ -339,10 +341,12 @@ describe("writing-assist lint sequencing", () => {
 
 describe("writing-assist native field UI", () => {
   it("shows an issue popover on click and applies the suggestion to a controlled input", async () => {
-    const lint = vi.fn(async (text: string): Promise<WritingAssistResult<WritingIssue[]>> => ({
-      ok: true,
-      value: text === "This is teh test." ? [TEH_ISSUE] : [],
-    }));
+    const lint = vi.fn(
+      async (text: string): Promise<WritingAssistResult<WritingIssue[]>> => ({
+        ok: true,
+        value: text === "This is teh test." ? [TEH_ISSUE] : [],
+      }),
+    );
     const onValueChange = vi.fn();
     renderField({ initialValue: "This is teh test.", lint, onValueChange });
     const input = getInput();
@@ -434,14 +438,20 @@ describe("writing-assist native field UI", () => {
 });
 
 describe("writing-assist rewrite client", () => {
-  function fakeServices(options: {
-    selection?: { providerId: string; modelId: string } | undefined;
-    text?: string;
-  } = {}) {
+  function fakeServices(
+    options: {
+      selection?: { providerId: string; modelId: string } | undefined;
+      text?: string;
+    } = {},
+  ) {
     const generateWorkspaceText = vi.fn(async (params: Record<string, unknown>) => ({
-      text: options.text ?? JSON.stringify({
-        rewrites: [{ label: "Natural", text: "I wrote the report.", explanation: "Active voice." }],
-      }),
+      text:
+        options.text ??
+        JSON.stringify({
+          rewrites: [
+            { label: "Natural", text: "I wrote the report.", explanation: "Active voice." },
+          ],
+        }),
       selection: params.selection,
     }));
     const getView = vi.fn(async () => ({
@@ -455,14 +465,11 @@ describe("writing-assist rewrite client", () => {
       services: {
         modelSelectionService: { getView },
         zcodeAgentService: { generateWorkspaceText },
-      } as unknown as Pick<
-        IServiceAccessor,
-        "modelSelectionService" | "zcodeAgentService"
-      >,
+      } as unknown as Pick<IServiceAccessor, "modelSelectionService" | "zcodeAgentService">,
     };
   }
 
-  it("reuses generateWorkspaceText with the preferred model and a writing query source", async () => {
+  it("hardcodes the fast OpenCode Go model and a writing query source", async () => {
     const { services, generateWorkspaceText } = fakeServices({
       selection: { providerId: "zai", modelId: "glm" },
     });
@@ -473,15 +480,17 @@ describe("writing-assist rewrite client", () => {
     });
     expect(result).toEqual({
       ok: true,
-      value: [
-        { label: "Natural", text: "I wrote the report.", explanation: "Active voice." },
-      ],
+      value: [{ label: "Natural", text: "I wrote the report.", explanation: "Active voice." }],
     });
     expect(generateWorkspaceText).toHaveBeenCalledTimes(1);
     const params = generateWorkspaceText.mock.calls[0]?.[0];
     expect(params).toMatchObject({
       workspacePath: "/tmp/ws",
-      selection: { providerId: "zai", modelId: "glm" },
+      selection: {
+        providerId: "opencode-go-chat",
+        modelId: "deepseek-v4.1-flash-fast",
+        options: { reasoningLevel: "none" },
+      },
       querySource: "writing_assist_rewrite",
       maxOutputTokens: 1200,
     });

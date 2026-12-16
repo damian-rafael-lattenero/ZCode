@@ -1,4 +1,9 @@
 import type { IServiceAccessor } from "@zcode/services";
+import {
+  WRITING_ASSIST_REWRITE_MODEL_ID,
+  WRITING_ASSIST_REWRITE_PROVIDER_ID,
+  WRITING_ASSIST_REWRITE_REASONING_LEVEL,
+} from "@zcode/shared";
 import { logger } from "@/logger.js";
 import {
   buildRewriteMessages,
@@ -74,10 +79,7 @@ function abortError(): Error {
  * promise against the local signal instead; the host request is bounded by
  * `requestTimeoutMs`.
  */
-function awaitUnlessAborted<T>(
-  promise: Promise<T>,
-  signal: AbortSignal | undefined,
-): Promise<T> {
+function awaitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) {
     return promise;
   }
@@ -113,12 +115,10 @@ export async function rewriteSentenceWithModel(
     return { ok: false, error: { code: "invalid-response", message: "Empty sentence" } };
   }
 
-  let selection: Awaited<
-    ReturnType<RewriteSentenceRequest["services"]["modelSelectionService"]["getView"]>
-  >["preferredSelection"];
+  let hasConfiguredModel = false;
   try {
     const view = await request.services.modelSelectionService.getView();
-    selection = view.preferredSelection;
+    hasConfiguredModel = view.preferredSelection != null;
   } catch (error) {
     logger.warn("[writing-assist] model selection view read failed", {
       errorName: error instanceof Error ? error.name : "unknown",
@@ -128,9 +128,14 @@ export async function rewriteSentenceWithModel(
       error: { code: "no-model", message: "The configured model could not be read" },
     };
   }
-  if (!selection) {
+  if (!hasConfiguredModel) {
     return { ok: false, error: { code: "no-model", message: "No model is configured" } };
   }
+  const selection = {
+    providerId: WRITING_ASSIST_REWRITE_PROVIDER_ID,
+    modelId: WRITING_ASSIST_REWRITE_MODEL_ID,
+    options: { reasoningLevel: WRITING_ASSIST_REWRITE_REASONING_LEVEL },
+  };
 
   const workspace = resolveWorkspaceTarget(request.settings, request.target);
   if (!workspace) {

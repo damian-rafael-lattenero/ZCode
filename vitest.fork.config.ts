@@ -49,6 +49,8 @@ const forkTestFiles = [
   // FORK (writing-assist): Sapling mapping, merge, combined lint, host service + chunking.
   "packages/ui/test/saplingWritingAssist.test.ts",
   "packages/services/test/writingAssistSapling.test.ts",
+  // FORK (writing-assist): hardcoded fast OpenCode Go rewrite model override.
+  "apps/zcode-cli/packages/bootstrap/tests/fork-writing-assist-rewrite-model.test.ts",
   "apps/zcode-cli/packages/bootstrap/tests/product-projection-background-tool-live-detail.test.ts",
   "apps/zcode-cli/packages/core/tests/tool-background-capability.test.ts",
 ];

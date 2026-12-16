@@ -30,6 +30,15 @@ export interface EffectiveModelSelectionResult {
 
 export const ZCODE_MODEL_REASONING_SEPARATOR = "$";
 
+// FORK (writing-assist, 2026-12-16): fixed low-latency OpenCode Go model for on-demand sentence rewrites.
+// Benchmark on 2026-12-16: deepseek-v4.1-flash-fast with reasoning off -> median 1.0 s, valid JSON.
+export const WRITING_ASSIST_REWRITE_PROVIDER_ID = "opencode-go-chat";
+export const WRITING_ASSIST_REWRITE_BASE_MODEL_ID = "deepseek-v4.1-flash";
+export const WRITING_ASSIST_REWRITE_MODEL_ID = "deepseek-v4.1-flash-fast";
+export const WRITING_ASSIST_REWRITE_REASONING_LEVEL = "none";
+export const WRITING_ASSIST_REWRITE_REASONING_LEVELS = ["none", "low", "high", "max"] as const;
+export const WRITING_ASSIST_REWRITE_REASONING_MAP = '{"reasoning_effort": reasoningLevel}';
+
 /** UI Picker/legacy CLI 的展示值；不是可逆的 ModelSelection 序列化格式。 */
 export function formatModelPickerValue(selection: ModelSelection | undefined): string {
   // 只在显示边界把未绑定表示为空；实际执行仍校验完整 ModelSelection。

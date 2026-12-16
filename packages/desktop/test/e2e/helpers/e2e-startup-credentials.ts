@@ -10,9 +10,19 @@ export interface E2EStartupCredentialSeedOptions {
 export function createE2EStartupCredentialSeed(
   options: E2EStartupCredentialSeedOptions,
 ): Record<string, string> {
+  // FORK (writing-assist, 2026-12-16): the writing-assist spec may run the live
+  // Sapling path when the runner provides a key; never hard-code it in tests.
+  const saplingKey = process.env.ZCODE_E2E_SAPLING_API_KEY?.trim();
+  const saplingSeed: Record<string, string> =
+    saplingKey &&
+    options.specs?.some((spec) =>
+      spec.replaceAll("\\", "/").endsWith("/writing-assist.test.ts"),
+    )
+      ? { "writing-assist:sapling-api-key": saplingKey }
+      : {};
   // 根因：远程回放 runner 默认假 OAuth 触发真实控制面的登录过期弹窗，SSH 前置入口被遮挡。
   // 回放从匿名 Personal Provider 开始；live case 仍在自己的步骤中导入真实凭据。
-  if (options.remoteProfile) return {};
+  if (options.remoteProfile) return saplingSeed;
   const requiresZCodeJwt = options.specs?.some((spec) => {
     const fileName = spec.replaceAll("\\", "/").split("/").at(-1);
     return (
@@ -37,11 +47,12 @@ export function createE2EStartupCredentialSeed(
   });
   // Bug 原因：默认假 OAuth 即使没有 JWT，仍会访问真实账号控制面并触发过期弹窗。
   // 默认空凭据；只有显式账号 mock 或 JWT 专项采用合成身份，不再逐条排除普通用例。
-  if (!options.accountMock && !requiresZCodeJwt) return {};
+  if (!options.accountMock && !requiresZCodeJwt) return saplingSeed;
   const restoredOAuthCredentials = { ...options.restoredOAuthCredentials };
   if (!requiresZCodeJwt) delete restoredOAuthCredentials.zcodejwttoken;
   return {
     auth_token: options.legacyAuthToken,
     ...restoredOAuthCredentials,
+    ...saplingSeed,
   };
 }

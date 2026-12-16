@@ -177,6 +177,8 @@ export const ServiceChannels = {
   MarketingTouch: "marketing-touch",
   /** 桌面 Host 的语音输入：连接 zcode-server ASR（docs/chat/composer-voice-input.md，仅本机 base 连接） */
   VoiceInput: "voice-input",
+  /** 桌面 Host 的写作辅助：Sapling Edits 句子语法检查（docs/chat/composer-writing-assist.md，仅本机 base 连接） */
+  WritingAssist: "writing-assist",
   /** Skills 管理服务 */
   Skills: "skills",
   /** SSH 远程 skills 同步服务 */

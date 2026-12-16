@@ -82,7 +82,7 @@ function ControlledInput({
 }) {
   const [value, setValue] = useState(initialValue);
   const assist = useMemo<WritingAssistValue>(
-    () => ({ enabled: true, rewriteAvailable, lint, rewriteSentence }),
+    () => ({ enabled: true, rewriteAvailable, lint, sentenceLint: null, rewriteSentence }),
     [lint, rewriteAvailable, rewriteSentence],
   );
   return createElement(

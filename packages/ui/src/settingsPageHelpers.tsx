@@ -42,8 +42,9 @@ import { Input } from "@/components/ui/input.js";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
-// FORK CHANGE (writing-assist, 2026-12-16): adds the writing-assist settings row.
+// FORK CHANGE (writing-assist, 2026-12-16): adds the writing-assist settings rows.
 import { WritingAssistSettingRow } from "@/writing-assist/WritingAssistSettingRow.js";
+import { WritingAssistSaplingRow } from "@/writing-assist/WritingAssistSaplingRow.js";
 import { DataBaseDirControl } from "@/settings/DataBaseDirControl.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
@@ -987,6 +988,7 @@ export function AgentBehaviorSectionContent({
           }
         />
         <WritingAssistSettingRow />
+        <WritingAssistSaplingRow />
         <SettingsRow
           searchId="settings.totalTokensReminder"
           label={intl.formatMessage({ id: "settings.totalTokensReminder" })}

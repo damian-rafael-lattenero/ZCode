@@ -59,6 +59,7 @@ function ComposerHarness({ lint }: { lint: WritingLintFunction }) {
       enabled: true,
       rewriteAvailable: false,
       lint,
+      sentenceLint: null,
       rewriteSentence: async () => ({ ok: true, value: [] }),
     }),
     [lint],
@@ -155,7 +156,7 @@ describe("writing-assist composer plugin", () => {
     const editor = capturedEditor!;
     seedEditor(editor, "This is teh test.");
     await settle();
-    expect(lint).toHaveBeenCalledWith("This is teh test.");
+    expect(lint.mock.calls[0]?.[0]).toBe("This is teh test.");
 
     placeCaret(editor, 9);
     const contentEditable = container.querySelector('[contenteditable="true"]');

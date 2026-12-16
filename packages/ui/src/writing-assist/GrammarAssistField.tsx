@@ -106,6 +106,7 @@ export function useNativeWritingAssist(options: NativeWritingAssistOptions): Rea
   const issues = useGrammarLint(currentValue, {
     enabled: active && focused,
     lint: assist.lint,
+    remoteLint: assist.sentenceLint,
   });
 
   const getRewriteTarget = useCallback(

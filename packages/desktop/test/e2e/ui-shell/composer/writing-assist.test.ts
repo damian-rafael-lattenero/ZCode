@@ -100,4 +100,68 @@ describe("composer writing assist", () => {
       timeoutMsg: "grammar suggestion was not applied to the composer",
     });
   });
+
+  // Live Sapling path: only runs when the runner provides a key (seeded into
+  // the isolated E2E credential store by e2e-startup-credentials).
+  (process.env.ZCODE_E2E_SAPLING_API_KEY ? it : it.skip)(
+    "corrects sentence-level grammar through Sapling when a key is stored",
+    async () => {
+      const original = "I say the corrector are great.";
+      await waitForDefaultWorkspaceReady(30_000);
+      await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, original, {
+        stabilizeLexicalCaretAtEnd: true,
+        timeout: 15_000,
+      });
+      await browser.waitUntil(
+        async () =>
+          await browser.execute((selector) => {
+            const element = document.querySelector<HTMLElement>(selector);
+            if (!element) {
+              return false;
+            }
+            const bounds = element.getBoundingClientRect();
+            return bounds.width > 0 && bounds.height > 0;
+          }, SQUIGGLE),
+        {
+          timeout: 20_000,
+          timeoutMsg: "Sapling sentence-grammar squiggle did not appear",
+        },
+      );
+      const point = await browser.execute((selector) => {
+        const element = document.querySelector<HTMLElement>(selector);
+        if (!element) {
+          return null;
+        }
+        const bounds = element.getBoundingClientRect();
+        return {
+          x: bounds.left + bounds.width / 2,
+          y: bounds.top + bounds.height / 2,
+        };
+      }, SQUIGGLE);
+      if (!point) {
+        throw new Error("Sapling grammar squiggle disappeared before the click");
+      }
+      await browser
+        .action("pointer")
+        .move({ x: point.x, y: point.y })
+        .down()
+        .up()
+        .perform();
+      const popover = await $(ISSUE_POPOVER);
+      await popover.waitForExist({ timeout: 10_000 });
+      const suggestion = await $(SUGGESTION);
+      await suggestion.waitForDisplayed({ timeout: 5_000 });
+      await suggestion.click();
+      await browser.waitUntil(
+        async () => {
+          const text = await composerText();
+          return text !== original && text.includes("great.");
+        },
+        {
+          timeout: 10_000,
+          timeoutMsg: "Sapling grammar suggestion was not applied to the composer",
+        },
+      );
+    },
+  );
 });

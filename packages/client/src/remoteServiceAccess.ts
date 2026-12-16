@@ -34,6 +34,8 @@ import {
   IExtensionViewsService,
   IExtensionGrantsService,
   IVoiceInputService,
+  // FORK CHANGE (writing-assist, 2026-12-16): desktop-only Sapling grammar service.
+  IWritingAssistService,
   IUsageStatsService,
   ICodingPlanSubscriptionService,
   IClientConfigService,
@@ -115,6 +117,8 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly extensionViewsService?: IExtensionViewsService;
   readonly extensionGrantsService?: IExtensionGrantsService;
   readonly voiceInputService?: IVoiceInputService;
+  /** 仅桌面 base 连接：Sapling 句子语法检查（docs/chat/composer-writing-assist.md）。 */
+  readonly writingAssistService?: IWritingAssistService;
   readonly usageStatsService: IUsageStatsService;
   readonly codingPlanSubscriptionService: ICodingPlanSubscriptionService;
   readonly clientConfigService: IClientConfigService;
@@ -151,6 +155,8 @@ export class RemoteServiceAccess implements IServiceAccessor {
       extensionsService?: boolean;
       managedWorktreeService?: boolean;
       windowProjectDirectory?: boolean;
+      // FORK CHANGE (writing-assist, 2026-12-16): base desktop connection exposes Sapling grammar check.
+      writingAssistService?: boolean;
     } = {},
   ) {
     // 远端工作区的 project 必须保留 Source 语义；只有显式能力才创建完整窗口目录组。
@@ -296,6 +302,12 @@ export class RemoteServiceAccess implements IServiceAccessor {
     this.voiceInputService = options.deviceSyncStateService
       ? ProxyChannel.toService<IVoiceInputService>(
           channelClient.getChannel(IVoiceInputService.channelName),
+        )
+      : undefined;
+    // FORK CHANGE (writing-assist, 2026-12-16): desktop base connection only.
+    this.writingAssistService = options.writingAssistService
+      ? ProxyChannel.toService<IWritingAssistService>(
+          channelClient.getChannel(IWritingAssistService.channelName),
         )
       : undefined;
     this.usageStatsService = ProxyChannel.toService<IUsageStatsService>(

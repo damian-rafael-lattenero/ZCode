@@ -96,6 +96,12 @@ import { IMarketingTouchService } from "#src/marketing-touch/marketingTouch.js";
 import { createMarketingTouchService } from "#src/marketing-touch/marketingTouchService.js";
 import { IVoiceInputService } from "#src/voice-input/contract.js";
 import { createVoiceInputService } from "#src/voice-input/voiceInputService.js";
+// FORK CHANGE (writing-assist, 2026-12-16): Sapling sentence grammar host service.
+import {
+  IWritingAssistService,
+  SAPLING_API_KEY_CREDENTIAL,
+} from "#src/writing-assist/contract.js";
+import { createSaplingGrammarService } from "#src/writing-assist/saplingGrammarService.js";
 import { createMarketingAssetRegistry } from "#src/marketing-touch/marketingAssetRegistry.js";
 import type { IChannel } from "@zcode/rpc";
 import {
@@ -3033,6 +3039,13 @@ export function createLocalServices(options: {
         getToken: () => credentialService.load("zcodejwttoken"),
         resolveOrigin: resolveCurrentZCodeEndpointOrigin,
         createSocket: (url) => hostApiNetworkTransport.createWebSocket(url),
+      }),
+    )
+    .register(
+      IWritingAssistService,
+      createSaplingGrammarService({
+        getApiKey: () => credentialService.load(SAPLING_API_KEY_CREDENTIAL),
+        fetchImpl: hostApiNetworkTransport.fetch,
       }),
     )
     .register(IFileService, fileService)

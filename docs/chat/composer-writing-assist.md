@@ -14,6 +14,32 @@ engines:
   configured in ZCode and comes back as 2–3 labeled rewrites. Nothing is sent
   while typing.
 
+## Engines (combined mode, 2026-12-16)
+
+- **Local (always):** Harper in a dedicated Web Worker (`Dialect.American`);
+  instant spelling/typos/local rules. Text limit raised to 100,000 chars.
+- **Sentence grammar (optional, desktop only):** Sapling Edits API behind the
+  desktop-local `IWritingAssistService` (`packages/services/src/writing-assist/`).
+  It reads the key from `ICredentialService` under
+  `writing-assist:sapling-api-key`, posts chunked text with
+  `variety: "us-variety"`, `lang: "en"`, `auto_apply: false`,
+  `include_error_categories: true` over the host's proxy/CA-aware fetch, and
+  returns absolute-offset edits plus typed value errors. Chunks are <= 3,500
+  chars (sentence-preserving); one check covers at most 50,000 chars. Sapling's
+  `start`/`end` are sentence-relative, so absolute = `chunk.start +
+  sentence_start + start` (verified against the live API 2026-12-16 — e.g.
+  `I say the corrector are great.` → edit on `corrector` → `correctors`
+  (`R:NOUN:NUM`), `She go to the store yesterday.` → `went`).
+- **Merging:** `useGrammarLint` runs local at 250 ms and remote at 900 ms and
+  `mergeWritingIssues` produces one non-overlapping underline per span: same
+  span + same replacement keeps local; same span + different replacement prefers
+  remote (sentence context: `went` over `goes`); partial overlap keeps the wider
+  span (remote wins ties). Remote failures are silent; local issues stay.
+- **Settings:** Agent Behavior adds a `Sapling API key` row (password input,
+  Save/Remove, stored in the credential store; status line shows configured or
+  local-only). Without a key, on Web/remote hosts, or when the desktop service
+  is absent the feature falls back to Harper only.
+
 ## Scope and exclusions
 
 Included (all desktop prose surfaces):
@@ -154,16 +180,24 @@ useWritingAssist() ── enabled, lint, rewriteSentence│
 
 ## Verification
 
-- Fork Vitest suites (`vitest.fork.config.ts`, jsdom):
-  `packages/ui/test/writingAssist.test.ts` (20 tests: range helpers, Harper lint
-  mapping, `useGrammarLint` sequencing, native eligibility/replacement, native
-  field issue/rewrite UI, rewrite parsing/prompt/client, locale key parity) and
-  `packages/ui/test/composerWritingAssist.test.ts` (Lexical plugin issue popover
-  + one-step suggestion apply with a fake engine).
+- Fork Vitest suites (`vitest.fork.config.ts`): **42 tests passed** in
+  `packages/ui/test/writingAssist.test.ts` (20: range helpers, Harper mapping,
+  `useGrammarLint` sequencing, native eligibility/replacement, native
+  field issue/rewrite UI, rewrite parsing/prompt/client, locale parity),
+  `packages/ui/test/composerWritingAssist.test.ts` (1: Lexical plugin issue
+  popover + one-step apply), `packages/ui/test/saplingWritingAssist.test.ts`
+  (10: Sapling edit mapping, merge rules, combined local+remote lint/abort,
+  locale keys) and `packages/services/test/writingAssistSapling.test.ts`
+  (11: chunking, host service request/offset mapping, typed errors, cancel).
+- Live Sapling probe (2026-12-16, real account token, not committed):
+  `createSaplingGrammarService` returned absolute-offset edits
+  `corrector → correctors` (10–19), `go → went` (35–37), `teh → the` (70–73)
+  on `I say the corrector are great. She go to the store yesterday. This is teh test.`
 - Engineering gates from `FORK.md`: `pnpm typecheck`, `pnpm lint`,
   `pnpm architecture:check --changed` (all green on 2026-12-16).
-- Desktop E2E smoke spec: `packages/desktop/test/e2e/ui-shell/composer/writing-assist.test.ts`
-  (WebdriverIO with the real app build; verify the worker squiggle + popover
-  apply path when a built app is available).
+- Desktop E2E spec: `packages/desktop/test/e2e/ui-shell/composer/writing-assist.test.ts`
+  (WebdriverIO with the real app build: Harper typo underline/popover/apply plus
+  a live Sapling sentence-grammar test that runs when
+  `ZCODE_E2E_SAPLING_API_KEY` is provided to the runner).
 - No deploy/bundle is performed from the session; the owner builds and installs via
   `scripts/build-install.nu`.

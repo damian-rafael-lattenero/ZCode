@@ -286,6 +286,14 @@ export {
 } from "./extensions/index.js";
 export { IVoiceInputService } from "./voice-input/index.js";
 export type { VoiceInputErrorCode, VoiceInputEvent } from "./voice-input/index.js";
+// FORK CHANGE (writing-assist, 2026-12-16): Sapling sentence grammar service contract.
+export { IWritingAssistService, SAPLING_API_KEY_CREDENTIAL } from "./writing-assist/index.js";
+export type {
+  SaplingGrammarCheckOutcome,
+  SaplingGrammarCheckResult,
+  SaplingGrammarEdit,
+  SaplingGrammarErrorCode,
+} from "./writing-assist/index.js";
 export { IMcpSyncService } from "./mcp-sync/mcpSync.js";
 export { IPluginSyncService } from "./plugin-sync/pluginSync.js";
 export {

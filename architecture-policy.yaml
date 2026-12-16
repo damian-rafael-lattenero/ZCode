@@ -2657,3 +2657,8 @@ exceptions:
     paths:
       - packages/ui/src/writing-assist/**
     reason: "FORK (writing-assist, docs/chat/composer-writing-assist.md): self-contained American English lint + sentence rewrite layer (Harper worker, text ranges, Lexical/native field adapters, popup cards, locale messages). Reuses existing settings/shortcut/service contracts; adds no service owner or protocol and adopting packages/ui/src is outside this change."
+  - id: writing-assist-service-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/services/src/writing-assist/**
+    reason: "FORK (writing-assist, docs/chat/composer-writing-assist.md): desktop-only Sapling Edits grammar service contract, sentence-preserving chunker and HTTP client with typed value errors; follows the voice-input optional service pattern (credential + host proxy/CA network stack), no new protocol or state owner."

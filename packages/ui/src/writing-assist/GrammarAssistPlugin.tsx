@@ -332,6 +332,7 @@ export function GrammarAssistPlugin({
   const issues = useGrammarLint(editorTextMap.text, {
     enabled: assist.enabled,
     lint: assist.lint,
+    remoteLint: assist.sentenceLint,
   });
 
   const getRewriteTarget = useCallback(

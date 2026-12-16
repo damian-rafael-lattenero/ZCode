@@ -347,6 +347,8 @@ function initializeBusinessRoot(port: MessagePort): void {
     managedWorktreeService: true,
     // 扩展门面只在桌面本机 Host 注册（docs/plugins/extension-host.md）。
     extensionsService: true,
+    // FORK CHANGE (writing-assist, 2026-12-16): desktop base host also exposes Sapling grammar check.
+    writingAssistService: true,
   });
   baseServicesForRemoteSessions = services;
   registerBaseWorkspaceServices(services);

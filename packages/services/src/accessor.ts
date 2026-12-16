@@ -45,6 +45,8 @@ import type {
   IExtensionViewsService,
 } from "./extensions/index.js";
 import type { IVoiceInputService } from "./voice-input/index.js";
+// FORK CHANGE (writing-assist, 2026-12-16): optional desktop-only Sapling grammar service.
+import type { IWritingAssistService } from "./writing-assist/index.js";
 import type { IMcpSyncService } from "./mcp-sync/mcpSync.js";
 import type { IPluginSyncService } from "./plugin-sync/pluginSync.js";
 import type { IPluginsService } from "./plugins/plugins.js";
@@ -115,6 +117,8 @@ export interface IServiceAccessor {
   readonly extensionGrantsService?: IExtensionGrantsService;
   /** 语音输入；只在桌面 base 连接存在 */
   readonly voiceInputService?: IVoiceInputService;
+  /** 写作辅助 Sapling 句子语法检查；只在桌面 base 连接存在。 */
+  readonly writingAssistService?: IWritingAssistService;
   readonly usageStatsService: IUsageStatsService;
   readonly codingPlanSubscriptionService: ICodingPlanSubscriptionService;
   readonly clientConfigService: IClientConfigService;

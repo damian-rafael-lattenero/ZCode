@@ -2,11 +2,13 @@ import { createContext, useCallback, useContext, useMemo, type ReactNode } from 
 import { useServices } from "@/hooks/useServices.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { lintWritingText } from "./harperClient.js";
+import { mapSaplingEditsToIssues, toWritingAssistErrorCode } from "./saplingMapping.js";
 import {
   rewriteSentenceWithModel,
   type RewriteWorkspaceTarget,
 } from "./rewriteClient.js";
 import type { SentenceRewrite, WritingAssistResult, WritingIssue } from "./types.js";
+import type { WritingLintFunction } from "./useGrammarLint.js";
 
 export type RewriteSentenceFunction = (
   sentence: string,
@@ -18,7 +20,10 @@ export interface WritingAssistValue {
   readonly enabled: boolean;
   /** True when the host has the model-selection + workspace text services. */
   readonly rewriteAvailable: boolean;
-  readonly lint: (text: string) => Promise<WritingAssistResult<WritingIssue[]>>;
+  /** Instant local engine (Harper worker): spelling, typos, local rules. */
+  readonly lint: WritingLintFunction;
+  /** Sentence-level grammar engine (Sapling via host); null without the desktop service. */
+  readonly sentenceLint: WritingLintFunction | null;
   readonly rewriteSentence: RewriteSentenceFunction;
 }
 
@@ -35,6 +40,7 @@ const DEFAULT_VALUE: WritingAssistValue = {
   enabled: false,
   rewriteAvailable: false,
   lint: lintWritingText,
+  sentenceLint: null,
   rewriteSentence: UNAVAILABLE_REWRITE,
 };
 
@@ -45,14 +51,16 @@ export function useWritingAssist(): WritingAssistValue {
 }
 
 /**
- * App-root provider: the single owner of the writing-assist switch and the
- * rewrite function. Lint is local (Harper worker); rewrites reuse the host's
- * existing `generateWorkspaceText` path with the configured preferred model.
+ * App-root provider: the single owner of the writing-assist switch, the lint
+ * engines and the rewrite function. Harper runs locally in a worker; sentence
+ * grammar goes through the optional desktop host service (Sapling) when a key
+ * is configured; rewrites reuse `generateWorkspaceText` with the preferred model.
  */
 export function WritingAssistProvider({ children }: { children: ReactNode }) {
   const services = useServices();
   const { settings } = useSettings();
   const enabled = settings != null && settings.writingAssistEnabled !== false;
+  const writingAssistService = services.writingAssistService;
 
   const rewriteSentence = useCallback<RewriteSentenceFunction>(
     async (sentence, target, signal) =>
@@ -66,12 +74,43 @@ export function WritingAssistProvider({ children }: { children: ReactNode }) {
     [services, settings],
   );
 
+  const sentenceLint = useMemo<WritingLintFunction | null>(() => {
+    if (!writingAssistService) {
+      return null;
+    }
+    return async (text, signal) => {
+      const outcome = await writingAssistService.checkGrammar({
+        text,
+        ...(signal ? { signal } : {}),
+      });
+      if (!outcome.ok) {
+        return {
+          ok: false,
+          error: {
+            code: toWritingAssistErrorCode(outcome.error.code),
+            message: outcome.error.message,
+          },
+        };
+      }
+      return {
+        ok: true,
+        value: mapSaplingEditsToIssues(outcome.value.edits, text),
+      };
+    };
+  }, [writingAssistService]);
+
   const rewriteAvailable = Boolean(
     services.zcodeAgentService && services.modelSelectionService,
   );
   const value = useMemo<WritingAssistValue>(
-    () => ({ enabled, rewriteAvailable, lint: lintWritingText, rewriteSentence }),
-    [enabled, rewriteAvailable, rewriteSentence],
+    () => ({
+      enabled,
+      rewriteAvailable,
+      lint: lintWritingText,
+      sentenceLint,
+      rewriteSentence,
+    }),
+    [enabled, rewriteAvailable, sentenceLint, rewriteSentence],
   );
   return (
     <WritingAssistContext.Provider value={value}>{children}</WritingAssistContext.Provider>

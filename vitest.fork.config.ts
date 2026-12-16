@@ -46,6 +46,9 @@ const forkTestFiles = [
   // FORK (writing-assist): pure engine + native-field + rewrite + composer coverage.
   "packages/ui/test/writingAssist.test.ts",
   "packages/ui/test/composerWritingAssist.test.ts",
+  // FORK (writing-assist): Sapling mapping, merge, combined lint, host service + chunking.
+  "packages/ui/test/saplingWritingAssist.test.ts",
+  "packages/services/test/writingAssistSapling.test.ts",
   "apps/zcode-cli/packages/bootstrap/tests/product-projection-background-tool-live-detail.test.ts",
   "apps/zcode-cli/packages/core/tests/tool-background-capability.test.ts",
 ];

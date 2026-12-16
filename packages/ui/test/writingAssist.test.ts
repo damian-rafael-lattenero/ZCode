@@ -488,6 +488,31 @@ describe("writing-assist rewrite client", () => {
     expect(JSON.stringify(params?.messages)).toContain("American English");
   });
 
+  it("never forwards AbortSignal over the RPC and cancels the UI promise locally", async () => {
+    const { services, generateWorkspaceText } = fakeServices({
+      selection: { providerId: "zai", modelId: "glm" },
+    });
+    generateWorkspaceText.mockImplementationOnce(() => new Promise<never>(() => {}));
+    const controller = new AbortController();
+    const pending = rewriteSentenceWithModel({
+      services,
+      settings: { recentProjects: ["/tmp/ws"] },
+      sentence: "The report was written by me.",
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => {
+      expect(generateWorkspaceText).toHaveBeenCalledTimes(1);
+    });
+    const params = generateWorkspaceText.mock.calls[0]?.[0];
+    expect(params && "signal" in params).toBe(false);
+    controller.abort();
+    const result = await pending;
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "cancelled", message: "Rewrite cancelled" },
+    });
+  });
+
   it("reports no-model without calling the model when no preferred selection exists", async () => {
     const { services, generateWorkspaceText } = fakeServices();
     const result = await rewriteSentenceWithModel({

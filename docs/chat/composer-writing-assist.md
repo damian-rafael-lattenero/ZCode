@@ -181,15 +181,21 @@ useWritingAssist() ── enabled, lint, rewriteSentence│
 
 ## Verification
 
-- Fork Vitest suites (`vitest.fork.config.ts`): **42 tests passed** in
-  `packages/ui/test/writingAssist.test.ts` (20: range helpers, Harper mapping,
+- Fork Vitest suites (`vitest.fork.config.ts`): **43 tests passed** in
+  `packages/ui/test/writingAssist.test.ts` (21: range helpers, Harper mapping,
   `useGrammarLint` sequencing, native eligibility/replacement, native
-  field issue/rewrite UI, rewrite parsing/prompt/client, locale parity),
+  field issue/rewrite UI, rewrite parsing/prompt/client, rewrite RPC signal
+  regression, locale parity),
   `packages/ui/test/composerWritingAssist.test.ts` (1: Lexical plugin issue
   popover + one-step apply), `packages/ui/test/saplingWritingAssist.test.ts`
   (10: Sapling edit mapping, merge rules, combined local+remote lint/abort,
   locale keys) and `packages/services/test/writingAssistSapling.test.ts`
   (11: chunking, host service request/offset mapping, typed errors, cancel).
+- Rewrite requests use the same RPC rule: never pass `AbortSignal` across the
+  host boundary (it serializes to a plain object and `addEventListener` throws
+  in `zcodeAgentService.generateWorkspaceText`); `rewriteSentenceWithModel`
+  drops the signal from the RPC args, bounds the host call with
+  `requestTimeoutMs`, and races the promise locally for cancel/timeout.
 - Live Sapling probe (2026-12-16, real account token, not committed):
   `createSaplingGrammarService` returned absolute-offset edits
   `corrector → correctors` (10–19), `go → went` (35–37), `teh → the` (70–73)

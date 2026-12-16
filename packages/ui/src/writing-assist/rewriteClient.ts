@@ -62,6 +62,44 @@ function isAbortLikeError(error: unknown): boolean {
   return error.name === "AbortError" || error.name === "TimeoutError";
 }
 
+function abortError(): Error {
+  const error = new Error("Aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+/**
+ * AbortSignal cannot cross the host RPC boundary (it serializes to a plain
+ * object, and the host's `signal.addEventListener` throws). Race the RPC
+ * promise against the local signal instead; the host request is bounded by
+ * `requestTimeoutMs`.
+ */
+function awaitUnlessAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(abortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const handleAbort = () => reject(abortError());
+    signal.addEventListener("abort", handleAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", handleAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", handleAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /**
  * Ask the configured ZCode model for sentence rewrites through the existing
  * workspace text-generation protocol (same path as commit messages). All
@@ -103,22 +141,24 @@ export async function rewriteSentenceWithModel(
     typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
       ? AbortSignal.timeout(REWRITE_TIMEOUT_MS)
       : null;
-  const signal =
+  const signal: AbortSignal | undefined =
     request.signal && timeoutSignal
       ? AbortSignal.any([request.signal, timeoutSignal])
       : (request.signal ?? timeoutSignal ?? undefined);
 
   try {
-    const response = await request.services.zcodeAgentService.generateWorkspaceText({
-      workspacePath: workspace.workspacePath,
-      ...(workspace.workspaceIdentity ? { workspaceIdentity: workspace.workspaceIdentity } : {}),
-      selection,
-      messages: buildRewriteMessages(sentence),
-      querySource: REWRITE_QUERY_SOURCE,
-      maxOutputTokens: REWRITE_MAX_OUTPUT_TOKENS,
-      requestTimeoutMs: REWRITE_TIMEOUT_MS + 5_000,
-      ...(signal ? { signal } : {}),
-    });
+    const response = await awaitUnlessAborted(
+      request.services.zcodeAgentService.generateWorkspaceText({
+        workspacePath: workspace.workspacePath,
+        ...(workspace.workspaceIdentity ? { workspaceIdentity: workspace.workspaceIdentity } : {}),
+        selection,
+        messages: buildRewriteMessages(sentence),
+        querySource: REWRITE_QUERY_SOURCE,
+        maxOutputTokens: REWRITE_MAX_OUTPUT_TOKENS,
+        requestTimeoutMs: REWRITE_TIMEOUT_MS,
+      }),
+      signal,
+    );
     return parseRewriteResponse(response.text, sentence);
   } catch (error) {
     if (request.signal?.aborted) {

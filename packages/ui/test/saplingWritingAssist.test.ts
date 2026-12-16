@@ -81,6 +81,12 @@ describe("writing-assist Sapling mapping", () => {
     expect(messageForSaplingEdit({ errorType: "R:UNKNOWN", generalErrorType: "Style" })).toBe(
       "Style",
     );
+    expect(messageForSaplingEdit({ errorType: "R:ORTH", generalErrorType: "Spelling" })).toBe(
+      "Word form",
+    );
+    expect(messageForSaplingEdit({ errorType: "R:UNKNOWN", generalErrorType: "" })).toBe(
+      "Suggestion",
+    );
     expect(toWritingAssistErrorCode("not-configured")).toBe("unavailable");
     expect(toWritingAssistErrorCode("rate-limited")).toBe("unavailable");
     expect(toWritingAssistErrorCode("timeout")).toBe("timeout");

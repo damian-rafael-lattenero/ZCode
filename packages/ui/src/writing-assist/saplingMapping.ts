@@ -25,6 +25,7 @@ const MESSAGE_BY_ERROR_TYPE: Readonly<Record<string, string>> = {
   "R:PUNCT": "Punctuation",
   "R:SPACE": "Spacing",
   "R:NOUN:POSS": "Possessive",
+  "R:ORTH": "Word form",
 };
 
 export function categoryForSaplingGeneralError(generalErrorType: string): WritingIssueCategory {
@@ -35,8 +36,8 @@ export function messageForSaplingEdit(
   edit: Pick<SaplingGrammarEdit, "errorType" | "generalErrorType">,
 ): string {
   return (
-    MESSAGE_BY_ERROR_TYPE[edit.errorType] ??
-    edit.generalErrorType.trim() ??
+    MESSAGE_BY_ERROR_TYPE[edit.errorType] ||
+    edit.generalErrorType.trim() ||
     "Suggestion"
   );
 }

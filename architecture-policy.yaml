@@ -2652,3 +2652,8 @@ exceptions:
     paths:
       - apps/zcode-cli/packages/cli/src/browser-state-option.ts
     reason: --browser-state 与 --no-browser-state 的参数校验与来源解析（docs/browser-use/2026-11-17-cli-browser-state-spec.md §4），只被已有 unmanaged 的 CLI 入口 run.ts 调用。不新增模块边界或状态 owner；接管整个 zcode-cli 不在本次范围内。
+  - id: writing-assist-ui-new-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/writing-assist/**
+    reason: "FORK (writing-assist, docs/chat/composer-writing-assist.md): self-contained American English lint + sentence rewrite layer (Harper worker, text ranges, Lexical/native field adapters, popup cards, locale messages). Reuses existing settings/shortcut/service contracts; adds no service owner or protocol and adopting packages/ui/src is outside this change."

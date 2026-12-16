@@ -43,6 +43,9 @@ const forkTestFiles = [
   "packages/ui/test/v4ToolBackgroundButton.test.ts",
   "packages/ui/test/v4ComposerInterruptPicker.test.ts",
   "packages/ui/test/v4PlanToggleHooks.test.ts",
+  // FORK (writing-assist): pure engine + native-field + rewrite + composer coverage.
+  "packages/ui/test/writingAssist.test.ts",
+  "packages/ui/test/composerWritingAssist.test.ts",
   "apps/zcode-cli/packages/bootstrap/tests/product-projection-background-tool-live-detail.test.ts",
   "apps/zcode-cli/packages/core/tests/tool-background-capability.test.ts",
 ];

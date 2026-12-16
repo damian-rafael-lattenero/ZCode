@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+// FORK CHANGE (writing-assist, 2026-12-16): bespoke bot-name input gets the shared grammar assist layer.
+import { useNativeWritingAssist } from "@/writing-assist/GrammarAssistField.js";
 import { Clock3, Trash2 } from "lucide-react";
 import type {
   BotConfig,
@@ -57,7 +59,14 @@ export function BotSummaryCard({
 }) {
   const { intl } = useZCodeIntl();
   const nameMeasureButtonRef = useRef<HTMLButtonElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [nameEditorWidth, setNameEditorWidth] = useState<number | null>(null);
+  const assist = useNativeWritingAssist({
+    controlRef: nameInputRef,
+    kind: "input",
+    value: selectedBotName,
+    eligible: true,
+  });
   const isBound = Boolean(bot.providerUserId);
   // 修复原因：连接失败会直接阻断 /bind，不能再用“未绑定”覆盖真正的阻塞状态。
   const summaryStatusText =
@@ -118,19 +127,21 @@ export function BotSummaryCard({
           >
             {nameEditorText}
           </button>
-          <input
-            autoFocus
-            className="w-full min-w-0 truncate rounded-sm border-0 bg-transparent px-1 py-0 text-left text-ui-lg font-medium leading-normal text-foreground outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-input-border-focused"
-            value={selectedBotName}
-            onBlur={onCommitNameDraft}
-            onChange={(event) => onNameDraftChange(event.target.value)}
-            onCompositionEnd={onNameCompositionEnd}
-            onCompositionStart={onNameCompositionStart}
-            onFocus={(event) => event.currentTarget.select()}
-            onKeyDown={onNameInputKeyDown}
-            placeholder={fallbackBotName}
-          />
-        </label>
+            <input
+              autoFocus
+              ref={nameInputRef}
+              className="w-full min-w-0 truncate rounded-sm border-0 bg-transparent px-1 py-0 text-left text-ui-lg font-medium leading-normal text-foreground outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-input-border-focused"
+              value={selectedBotName}
+              onBlur={onCommitNameDraft}
+              onChange={(event) => onNameDraftChange(event.target.value)}
+              onCompositionEnd={onNameCompositionEnd}
+              onCompositionStart={onNameCompositionStart}
+              onFocus={(event) => event.currentTarget.select()}
+              onKeyDown={onNameInputKeyDown}
+              placeholder={fallbackBotName}
+            />
+            {assist}
+          </label>
       ) : (
         <button
           type="button"

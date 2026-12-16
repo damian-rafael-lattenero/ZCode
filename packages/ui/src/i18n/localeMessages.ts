@@ -1,3 +1,5 @@
+// FORK CHANGE (writing-assist, 2026-12-16): merge feature messages for every locale.
+import { WRITING_ASSIST_MESSAGES } from "@/writing-assist/messages.js";
 import type { Locale } from "@zcode/shared";
 import zhCN from "./locales/zh-CN.js";
 import enUS from "./locales/en-US.js";
@@ -11,9 +13,9 @@ import koKR from "./locales/ko-KR.js";
  * 避免界面直接露出 key；中文表是完整的，不需要合并。
  */
 export const LOCALE_MESSAGES: Record<Locale, Record<string, string>> = {
-  "zh-CN": zhCN,
-  "en-US": enUS,
-  "ja-JP": { ...enUS, ...jaJP },
-  "ru-RU": { ...enUS, ...ruRU },
-  "ko-KR": { ...enUS, ...koKR },
+  "zh-CN": { ...zhCN, ...WRITING_ASSIST_MESSAGES["zh-CN"] },
+  "en-US": { ...enUS, ...WRITING_ASSIST_MESSAGES["en-US"] },
+  "ja-JP": { ...enUS, ...jaJP, ...WRITING_ASSIST_MESSAGES["ja-JP"] },
+  "ru-RU": { ...enUS, ...ruRU, ...WRITING_ASSIST_MESSAGES["ru-RU"] },
+  "ko-KR": { ...enUS, ...koKR, ...WRITING_ASSIST_MESSAGES["ko-KR"] },
 };

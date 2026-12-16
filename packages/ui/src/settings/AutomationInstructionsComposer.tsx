@@ -6,6 +6,8 @@ import {
   type InputEvent,
   type ReactNode,
 } from "react";
+// FORK CHANGE (writing-assist, 2026-12-16): bespoke prose textarea gets the shared grammar assist layer.
+import { useNativeWritingAssist } from "@/writing-assist/GrammarAssistField.js";
 import { cn } from "@/components/lib/utils.js";
 
 const AUTOMATION_INSTRUCTIONS_MIN_HEIGHT_PX = 116;
@@ -93,23 +95,33 @@ export function AutomationInstructionsTextarea({
     }
   }, [resizeToContent, value]);
 
+  const assist = useNativeWritingAssist({
+    controlRef: textareaRef,
+    kind: "textarea",
+    ...(typeof value === "string" ? { value } : {}),
+    eligible: true,
+  });
+
   const handleInput = (event: InputEvent<HTMLTextAreaElement>) => {
     resizeToContent(event.currentTarget);
     onInput?.(event);
   };
 
   return (
-    <textarea
-      {...props}
-      ref={textareaRef}
-      value={value}
-      rows={rows}
-      onInput={handleInput}
-      className={cn(
-        "h-29 min-h-29 max-h-39 shrink-0 resize-none overflow-y-hidden rounded-xl border border-input-border bg-input p-3 text-foreground outline-none transition-colors placeholder:text-ui-base placeholder:text-foreground-subtlest hover:border-input-border-hover focus:border-input-border-focused focus:bg-input-focused focus:outline-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
-        AUTOMATION_FORM_INPUT_TYPOGRAPHY_CLASSNAME,
-      )}
-    />
+    <>
+      <textarea
+        {...props}
+        ref={textareaRef}
+        value={value}
+        rows={rows}
+        onInput={handleInput}
+        className={cn(
+          "h-29 min-h-29 max-h-39 shrink-0 resize-none overflow-y-hidden rounded-xl border border-input-border bg-input p-3 text-foreground outline-none transition-colors placeholder:text-ui-base placeholder:text-foreground-subtlest hover:border-input-border-hover focus:border-input-border-focused focus:bg-input-focused focus:outline-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+          AUTOMATION_FORM_INPUT_TYPOGRAPHY_CLASSNAME,
+        )}
+      />
+      {assist}
+    </>
   );
 }
 

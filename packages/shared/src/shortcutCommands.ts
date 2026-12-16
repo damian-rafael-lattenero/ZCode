@@ -37,6 +37,8 @@ export type ShortcutCommandId =
   | "resetZoom"
   | "composerSend"
   | "composerInsertNewline"
+  // FORK CHANGE (writing-assist, 2026-12-16): on-demand sentence rewrite shortcut.
+  | "rewriteSentence"
   | "toggleVoiceInput";
 
 /**
@@ -104,6 +106,8 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommandEntry[] = [
   // 语音输入（仅桌面）：由 voice-input 模块的 window capture 监听消费，useAppKeyboard 不注册处理器。
   // 快捷键自定义发版后新增，默认键遵守「让位显式覆盖」（docs/desktop/shortcut-settings-spec.md §5、§12.7）。
   { id: "toggleVoiceInput", channel: "window", defaultBindings: ["CmdOrCtrl+Shift+d"] },
+  // FORK CHANGE (writing-assist, 2026-12-16): on-demand sentence rewrite for the focused assisted field.
+  { id: "rewriteSentence", channel: "window", defaultBindings: ["CmdOrCtrl+Shift+e"] },
 ];
 
 /** 按命令 ID 取默认绑定；未知命令返回空数组（生效表 resolve 对未知命令整体忽略）。 */

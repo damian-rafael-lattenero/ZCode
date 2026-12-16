@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+// FORK CHANGE (writing-assist, 2026-12-16): bespoke prose textarea gets the shared grammar assist layer.
+import { useNativeWritingAssist } from "@/writing-assist/GrammarAssistField.js";
 import { createPortal } from "react-dom";
 import { CornerDownLeftIcon, Trash2Icon } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
@@ -62,6 +64,12 @@ export function SelectionCommentEditor({
   const latestCancel = useRef(onCancel);
   latestCancel.current = onCancel;
   useSelectionAnchoredPosition(ref, { center, top, bottom }, `${mode}:${locale}`, setPlacement, 12);
+  const assist = useNativeWritingAssist({
+    controlRef: inputRef,
+    kind: "textarea",
+    value,
+    eligible: true,
+  });
 
   useEffect(() => {
     const input = inputRef.current;
@@ -143,6 +151,7 @@ export function SelectionCommentEditor({
           }
         }}
       />
+      {assist}
       {error ? (
         <span
           role="alert"

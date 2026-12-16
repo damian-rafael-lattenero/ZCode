@@ -144,6 +144,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     description: "settings.nativeSearchEnhancementsDescription",
     visibility: "all",
   },
+  // FORK CHANGE (writing-assist, 2026-12-16): searchable settings entry.
+  {
+    id: "settings.writingAssist",
+    section: "agentBehavior",
+    description: "settings.writingAssistDescription",
+    visibility: "all",
+  },
   {
     id: "settings.totalTokensReminder",
     section: "agentBehavior",

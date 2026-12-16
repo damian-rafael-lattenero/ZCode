@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+// FORK CHANGE (writing-assist, 2026-12-16): mounts the composer grammar assist plugin (docs/chat/composer-writing-assist.md).
 /**
  * LexicalChatInput — 基于 Lexical 的聊天输入框
  *
@@ -15,6 +16,7 @@
  * 3. mention 面板用 enableMentionPanel 控制；slash command 始终读取 CLI workspace catalog。
  */
 import { $getPromptMarkdown } from "@/mentions/promptSerialization.js";
+import { GrammarAssistPlugin } from "@/writing-assist/GrammarAssistPlugin.js";
 import { PromptClipboardPlugin } from "@/mentions/PromptClipboardPlugin.js";
 import {
   resolveComposerKeyAction,
@@ -1898,6 +1900,10 @@ export function LexicalChatInput({
             onWhiteboardMentionSelected={onWhiteboardMentionSelected}
           />
         ) : null}
+        <GrammarAssistPlugin
+          workspacePath={workspacePath}
+          {...(workspaceIdentity ? { workspaceIdentity } : {})}
+        />
         {extraPlugins}
       </LexicalComposer>
     </div>

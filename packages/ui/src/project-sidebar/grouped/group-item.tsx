@@ -5,6 +5,7 @@ import type {
   ZCodeTaskGroupColor,
 } from "@/project-sidebar/grouped/types.js";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useNativeWritingAssist } from "@/writing-assist/GrammarAssistField.js"; // FORK writing-assist
 import type { KeyboardEvent } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 
@@ -121,6 +122,7 @@ export function GroupItem({
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(node.group.title);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titleAssist = useNativeWritingAssist({ controlRef: titleInputRef, kind: "input", value: renameDraft, eligible: true });
   const titleMeasureButtonRef = useRef<HTMLButtonElement | null>(null);
   const menuRenamePendingRef = useRef(false);
   const menuRenameFocusGuardRef = useRef(false);
@@ -622,6 +624,7 @@ export function GroupItem({
                     onTouchStart={(event) => event.stopPropagation()}
                     placeholder={node.group.title}
                   />
+                  {titleAssist}
                 </label>
               ) : (
                 <SidebarNativeTooltip>

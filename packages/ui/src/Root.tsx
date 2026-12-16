@@ -1,3 +1,5 @@
+// FORK CHANGE (writing-assist, 2026-12-16): app-root provider for grammar assist + sentence rewrites.
+import { WritingAssistProvider } from "@/writing-assist/useWritingAssist.js";
 import { useInterfaceModeTelemetry } from "@/lib/appTelemetry.js";
 import { ProjectDirectoryProvider } from "@/project-sidebar/ProjectDirectoryProvider.js";
 import { DataSyncDialogProvider } from "@/data-sync/index.js";
@@ -169,35 +171,37 @@ export function Root(props: RootProps) {
           terminalOwnerId={props.terminalOwnerId}
         >
           <PlatformProvider platform={props.platform}>
-            <StoreProvider
-              broadcastService={props.services.broadcastService}
-              initialIsRestoringOAuthSession
-            >
-              <TabStoreProvider>
-                <ProjectDirectoryProvider isDesktop={props.isDesktop}>
-                  <DiffsWorkerPoolProvider>
-                    <WebRemoteControlFeatureProvider enabled={props.webRemoteControlFeatureEnabled}>
-                      <AssistantCodeCommentFeatureProvider
-                        enabled={props.assistantCodeCommentCardsEnabled}
-                      >
-                        <CodingPlanUpgradeDialogProvider>
-                          <RewardsProvider desktop={props.isDesktop === true}>
-                            <RequestSecurityHost />
-                            <MarketingTouchProvider desktop={props.isDesktop === true}>
-                              <RemoteConnectionProgressProvider>
-                                <DataSyncDialogProvider>
-                                  <RootInner {...props} />
-                                </DataSyncDialogProvider>
-                              </RemoteConnectionProgressProvider>
-                            </MarketingTouchProvider>
-                          </RewardsProvider>
-                        </CodingPlanUpgradeDialogProvider>
-                      </AssistantCodeCommentFeatureProvider>
-                    </WebRemoteControlFeatureProvider>
-                  </DiffsWorkerPoolProvider>
-                </ProjectDirectoryProvider>
-              </TabStoreProvider>
-            </StoreProvider>
+            <WritingAssistProvider>
+              <StoreProvider
+                broadcastService={props.services.broadcastService}
+                initialIsRestoringOAuthSession
+              >
+                <TabStoreProvider>
+                  <ProjectDirectoryProvider isDesktop={props.isDesktop}>
+                    <DiffsWorkerPoolProvider>
+                      <WebRemoteControlFeatureProvider enabled={props.webRemoteControlFeatureEnabled}>
+                        <AssistantCodeCommentFeatureProvider
+                          enabled={props.assistantCodeCommentCardsEnabled}
+                        >
+                          <CodingPlanUpgradeDialogProvider>
+                            <RewardsProvider desktop={props.isDesktop === true}>
+                              <RequestSecurityHost />
+                              <MarketingTouchProvider desktop={props.isDesktop === true}>
+                                <RemoteConnectionProgressProvider>
+                                  <DataSyncDialogProvider>
+                                    <RootInner {...props} />
+                                  </DataSyncDialogProvider>
+                                </RemoteConnectionProgressProvider>
+                              </MarketingTouchProvider>
+                            </RewardsProvider>
+                          </CodingPlanUpgradeDialogProvider>
+                        </AssistantCodeCommentFeatureProvider>
+                      </WebRemoteControlFeatureProvider>
+                    </DiffsWorkerPoolProvider>
+                  </ProjectDirectoryProvider>
+                </TabStoreProvider>
+              </StoreProvider>
+            </WritingAssistProvider>
           </PlatformProvider>
         </ServiceProvider>
       </TooltipProvider>

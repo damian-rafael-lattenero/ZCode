@@ -1,3 +1,5 @@
+// FORK CHANGE (writing-assist, 2026-12-16): dispatches rewriteSentence shortcut to the focused prose control.
+import { requestSentenceRewrite } from "@/writing-assist/rewriteRequestBus.js";
 import { GitStatusRepositoryContext } from "@/hooks/useGitRepository.js";
 import { PluginUiWorkspaceProvider } from "@/plugin-ui/index.js";
 /* eslint-disable max-lines -- App 当前集中编排 workspace 级状态、导航、Git 派生数据和 shell wiring；已将新增 side pane memory 桥接抽出，剩余拆分需要按 shell 边界单独重构。 */
@@ -1075,6 +1077,10 @@ export function App({
     navigateForward: canTaskNavForward
       ? () => runVisibleWorkspaceCommand(handleTaskNavForward)
       : null,
+    // FORK CHANGE (writing-assist, 2026-12-16): rewrite the focused sentence on demand.
+    rewriteSentence: () => {
+      requestSentenceRewrite();
+    },
   });
 
   useEffect(() => {

@@ -373,6 +373,9 @@ export interface AppSettings {
   providerFamilyDomainMigrated?: boolean;
   /** 新建或冷恢复 Session 是否为 Bash 注入 bfs/ugrep 增强；默认启用。 */
   nativeSearchEnhancementsEnabled?: boolean;
+  // FORK CHANGE (writing-assist, 2026-12-16): American English grammar + rewrite layer toggle (default true).
+  /** 是否启用写作辅助（Harper 英文拼写/语法检查与按需句子改写）；默认开启。 */
+  writingAssistEnabled?: boolean;
   /** 新建或冷恢复时读取；已有 Runtime 保持原策略。 */
   toolSearchMode?: AppToolSearchMode;
   /** token 预算提醒；新建或冷恢复时读取，已有 Runtime 保持原值。默认关闭。 */

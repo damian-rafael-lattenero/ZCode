@@ -1,7 +1,7 @@
 #!/Users/lattenero/.local/bin/nu-nightly
 # FORK (damian-rafael-lattenero): rebuild the fork and swap it into
 # /Applications.
-# Usage: scripts/build-install.nu [--keep-prev] [--yes] [--quit] [--when-quit] [--zip <path>]
+# Usage: scripts/build-install.nu [--keep-prev] [--yes] [--quit] [--when-quit] [--complete] [--zip <path>]
 #
 # Ritual (see FORK.md):
 #   1. bundle the desktop app from the CURRENT working tree (branch damian)
@@ -12,7 +12,10 @@
 #      always be re-downloaded as rollback)
 #
 # Modes (27/10 lessons — the installer must ALWAYS work):
-#   default        interactive: build → smoke → Enter → swap (app must be closed)
+#   default        fast local build (the unpacked .app only, no dmg/zip; skips
+#                  prepare:runtime-assets when no agent input changed), then
+#                  interactive: build → smoke → Enter → swap (app must be closed)
+#   --complete     the COMPLETE build: full prepare + dmg/zip artifacts (slow)
 #   --yes          unattended: no smoke window, no prompt (CI, detached runs —
 #                  a closed stdin used to kill the old script AT the read)
 #   --quit         build, then CLOSE ZCode, swap and reopen in one arc. If the
@@ -82,10 +85,10 @@ type LaunchArgs = list<LaunchArg>
 const MISE: ToolPath = "/opt/homebrew/bin/mise"
 const WAITER_LABEL: Label = "com.zcode.fork-swap-waiter"
 
-# The fast local path (`--fast`) skips prepare:runtime-assets while every
-# agent input is older than the last successful build. The stamp lives OUTSIDE
-# the repo: an untracked file in a shared working tree would ride every
-# `git status` of every session.
+# The fast local path (the default since 2026-12-16) skips
+# prepare:runtime-assets while every agent input is older than the last
+# successful build. The stamp lives OUTSIDE the repo: an untracked file in a
+# shared working tree would ride every `git status` of every session.
 const PREPARE_STAMP: PathText = "~/Library/Caches/zcode-fork/agent-prepare.stamp"
 
 # The authoritative inputs of prepare:agent-bundle — the CLI bundle and the
@@ -193,13 +196,14 @@ def build-bundle [repo: RepoPath, fast: Flag]: nothing -> BuildProduct {
     # agent bundle TWICE (bundle.mjs ran prepare:runtime-assets, then pnpm build
     # ran it again — fixed at the source) and 180 s in electron-builder where
     # ~90 s were the 223 MB zip + 243 MB dmg the local install never reads.
-    # --fast: prepare runs only when an agent input changed (stamp below), and
-    # electron-builder builds the unpacked app that install-app copies directly.
+    # Default (fast): prepare runs only when an agent input changed (stamp
+    # below), and electron-builder builds the unpacked app that install-app
+    # copies directly. --complete forces the full dmg+zip build.
     let skip_prepare: Flag = ($fast and (prepare-fresh $repo))
     if $skip_prepare {
         print "[fork] prepare:runtime-assets SKIPPED — no agent input newer than the last successful build"
     }
-    let mode: ModeLabel = (if $fast { "fast: app dir only, no dmg/zip" } else { "full: dmg+zip" })
+    let mode: ModeLabel = (if $fast { "fast: app dir only, no dmg/zip" } else { "complete: dmg+zip" })
     print $"[fork] bundle:desktop — ($mode)..."
     announce $"🚀 Fork ZCode deploy — bundle:desktop \(($mode))…"
     let started: StartTime = (date now)
@@ -391,7 +395,8 @@ def install-app [repo: RepoPath, app: AppPath, keep_prev: Flag]: nothing -> noth
     finalize-install $repo
 }
 
-# The build result is an ADT by tag: `app` (--fast, unpacked) or `zip` (full).
+# The build result is an ADT by tag: `app` (fast default, unpacked) or `zip`
+# (--complete, full).
 def install-built [repo: RepoPath, built: BuildProduct, keep_prev: Flag]: nothing -> nothing {
     if $built.kind == "app" {
         install-app $repo $built.path $keep_prev
@@ -437,16 +442,24 @@ def smoke-zip [built: BuildProduct]: nothing -> nothing {
 }
 
 # THE AUTOMATIC ARC's fallback: the app refused to die, so the swap is armed
-# for the owner's next ⌘Q (a zip) or the app dir waits for a --fast --yes run.
+# for the owner's next ⌘Q (a zip) or the app dir waits for a plain --yes run
+# (fast is the default).
 def handle-unclosable [repo: RepoPath, built: BuildProduct, keep_prev: Flag]: nothing -> nothing {
     if $built.kind == "zip" {
         arm-waiter $repo $built.path $keep_prev
         announce-loud "⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the swap is ARMED — quit the app once and it installs + reopens automatically"
         print "[fork] force close failed (unkillable process) — swap armed; quit the app once and it installs + reopens"
     } else {
-        announce-loud $"⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the app dir waits at ($built.path) — quit the app and run --fast --yes"
-        print $"[fork] force close failed \(unkillable process\) — app dir ready at ($built.path); quit the app and rerun with --fast --yes"
+        announce-loud $"⏳ <b>FORK BUILD READY</b> — ZCode could not be killed; the app dir waits at ($built.path) — quit the app and run --yes"
+        print $"[fork] force close failed \(unkillable process\) — app dir ready at ($built.path); quit the app and rerun with --yes"
     }
+}
+
+# The build-mode law: fast is the DEFAULT; --complete asks for the full
+# dmg/zip build, and --when-quit needs a ZIP for the waiter so it is always
+# complete. One pure decision, so the default is a tested value.
+export def fast-build [complete: Flag, when_quit: Flag]: nothing -> Flag {
+    (not $complete) and (not $when_quit)
 }
 
 def main [
@@ -454,7 +467,7 @@ def main [
     --yes              # unattended: no smoke window and no prompt
     --quit             # build then CLOSE ZCode and swap and reopen — the full automatic arc
     --when-quit        # arm a launchd waiter that swaps when the app quits
-    --fast             # local: skip the unchanged agent prepare and build the .app only
+    --complete         # the COMPLETE build: full prepare + dmg/zip (default is fast: app dir only)
     --zip: SourceZip   # install this zip instead of building (pair with --when-quit)
 ]: nothing -> nothing {
     let repo: RepoPath = ($env.FILE_PWD | path dirname)
@@ -465,8 +478,8 @@ def main [
     }
 
     # The waiter installs a ZIP; --when-quit keeps the full artifact even when
-    # --fast was typed, so an armed swap never points at an unpacked dir.
-    let fast_build: Flag = ($fast and not $when_quit)
+    # the fast default is on, so an armed swap never points at an unpacked dir.
+    let fast_build: Flag = (fast-build $complete $when_quit)
 
     if $when_quit {
         let built: SourceZip = (zip-or-build $repo $zip)

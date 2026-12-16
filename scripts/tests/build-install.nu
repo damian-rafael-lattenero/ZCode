@@ -1,11 +1,12 @@
 #!/opt/homebrew/bin/nu
-# build-install.nu — the two pure values that decide whether an install is
+# build-install.nu — the pure values that decide the build mode (fast by
+# default, --complete for the full dmg+zip), whether an install is
 # stable-signed (the DR anchor) and how the swap is armed for the owner's
 # next ⌘Q (the launchctl submit argv).
 # kind: unit
 # aliases: strict
 use std/assert
-use ../build-install.nu [dr-anchor, waiter-args]
+use ../build-install.nu [dr-anchor, fast-build, waiter-args]
 
 # A Developer-ID signature carries the Apple anchor: the only anchor that
 # gives the keychain's Always Allow a teamid to match for every later build.
@@ -34,4 +35,11 @@ assert equal 8 ((waiter-args "/w.nu" "/z.zip" true) | length) "eight args with k
 # waiter, or `--zip` would be read as a launchctl flag.
 assert equal 3 ((waiter-args "/w.nu" "/z.zip" false) | enumerate | where item == "--" | get 0.index) "the -- boundary sits before the waiter"
 
-print "build-install: 11 laws green"
+# The build-mode law: fast is the DEFAULT; only --complete (or --when-quit,
+# which needs a ZIP for the waiter) selects the full dmg+zip build.
+assert equal true (fast-build false false) "the default build is fast"
+assert equal false (fast-build true false) "--complete turns on the full build"
+assert equal false (fast-build false true) "--when-quit needs a ZIP, so it is never fast"
+assert equal false (fast-build true true) "--complete + --when-quit is still the full build"
+
+print "build-install: 15 laws green"

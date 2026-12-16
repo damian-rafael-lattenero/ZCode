@@ -61,7 +61,7 @@ Historical detail (the first changes):
 | `[fork]` | `packages/ui/test/useUiPluginRecommendations.test.ts`, `packages/ui/test/v4ConversationStatusPanelGitReview.test.ts`, `packages/ui/test/forkCommandModel.test.ts` | Expectations/new tests for the fork behavior. |
 | `[fork]` | `apps/zcode-cli/packages/adapters/src/model/runner-debug.ts` (+ `tests/live-cot-tap.test.ts`) | **F81b — tool-arg streaming in the sidecar**: `tool_input_delta` accumulates into `toolName`/`toolChars`/`toolTail` (8k tail; `tool_input_start` names the tool and resets per composition). While the model composes an Edit, the desktop header shows the line count growing (20→42→100) — the Telegram bot mirrors that header from the sidecar. Schema-additive. |
 | `[fork]` | `scripts/build-install.nu` | **Unattended + armed modes**: `--yes` (no smoke window/prompt — a closed stdin killed the script at the read), `--when-quit` (detached waiter in its OWN session swaps+reopens+announces on Telegram the moment the app quits), `--zip <path>` (install without rebuilding). **Fast is the default** (since 2026-12-16; `--fast` was removed as a no-op): skips `prepare:runtime-assets` while no agent input (`apps/zcode-cli`, the shared packages the CLI bundles, staging scripts) is newer than the last successful build, and builds the unpacked `dist/mac-arm64/ZCode.app` (`electron-builder --dir`, no dmg/zip) that is copied straight into `/Applications`. **`--complete`** asks for the full prepare + dmg/zip build (the old default). Measured 2026-12-02: 180 s → 36 s in electron-builder, one prepare pass instead of two, ~50 s build for a desktop-only change. |
-| `[fork]` | `scripts/sync-upstream.nu`, `scripts/build-install.nu`, `scripts/bootstrap-diff-ask.nu`, `FORK.md` | This runbook. `build-install.nu` also ensures the Diff Ask plugin is installed (see "Diff Ask plugin" below). |
+| `[fork]` | `scripts/sync-upstream.nu`, `scripts/build-install.nu`, `scripts/bootstrap-diff-ask.nu`, `FORK.md` | This runbook. `build-install.nu` never touches Diff Ask plugin state on an app reinstall; the opt-in `bootstrap-diff-ask.nu` installs only the Kotlin plugin from its staged marketplace (see "Diff Ask plugin" below). |
 | `[fork]` | `apps/zcode-cli/packages/adapters/src/model/runner-debug.ts`, `runner-stream.ts` (+ `tests/live-cot-tap.test.ts`) | **Live CoT sidecar**: mid-request reasoning/text flushed to `live-io-<session>.jsonl` next to the model-io rollout (first flush at once, then ≤1/s, tails capped 3k/800, rewritten per request, removed when the full record lands). File-based watchers (the Telegram bot) read thinking WHILE it happens instead of per completed request. The canonical `model-io-*.jsonl` is untouched. |
 
 Every modified upstream file carries a `FORK CHANGE` notice at the top (Apache-2.0 §4).
@@ -136,18 +136,19 @@ the plugin at **runtime** by id `diff-ask@dev-zcode-diff-ask-5098ef5a` and
 degrade to stock behavior when it is missing — the fork never bundles plugin
 files, so plugin releases don't need an app rebuild.
 
-- Source repo: `~/Projects/zcode-diff-ask` (local) / GitHub
-  `damian-rafael-lattenero/zcode-diff-ask`. Both produce the **same marketplace
-  id** (`dev-zcode-diff-ask-5098ef5a`, from that repo's `marketplace.json`
-  `name`), which is why the id hardcoded in the fork stays valid across
-  sources — don't rename it there.
-- `scripts/bootstrap-diff-ask.nu` — ensure marketplace + install, idempotent:
-  local checkout when `~/Projects/zcode-diff-ask` exists (or
-  `$ZCODE_DIFF_ASK_REPO`), GitHub shorthand otherwise. `marketplace add`
-  re-binds an existing marketplace to the given source. Run by
-  `build-install.nu`; standalone for plugin-only updates (restart ZCode after).
-- Plugin-only iteration (no app rebuild): `npm run build` + version bump in the
-  plugin repo + commit + push, then `./scripts/bootstrap-diff-ask.nu`.
+- Source: the Kotlin plugin (`~/Projects/diff-ask-kotlin`), installed from its
+  staged local marketplace `~/Projects/diff-ask-kotlin/build/local-marketplace`
+  after `./gradlew packagePlugin`. Its `marketplace.json` carries marketplace id
+  `dev-zcode-diff-ask-5098ef5a`, the same id the fork UI hardcodes — don't
+  rename it there.
+- `scripts/bootstrap-diff-ask.nu` — opt-in installer of the Kotlin plugin from
+  that staged marketplace (`ZCODE_DIFF_ASK_REPO` overrides the path). It refuses
+  when the stage is missing and never falls back to the retired JS repo.
+  **`build-install.nu` does not call it**: reinstalling the app leaves the user's
+  plugin registry untouched; plugin updates are intentional, never a deploy side
+  effect. Restart ZCode after running it manually.
+- Plugin-only iteration (no app rebuild): build + version bump in the Kotlin
+  repo, run its installer (or `./scripts/bootstrap-diff-ask.nu`), restart ZCode.
 - Gotcha (2026-10-24): the marketplace scan validates EVERYTHING inside the
   source directory (`.gitignore` is ignored) — keep heavy files out of the
   plugin repo root, or updates die with `plugin_marketplace_invalid`. (The old

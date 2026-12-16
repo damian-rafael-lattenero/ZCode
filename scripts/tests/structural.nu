@@ -27,6 +27,10 @@ for file in $scripts {
     assert (not $loose) $"($file) must not opt out of the strict law"
 }
 
+let install_src: SourceText = (open --raw '/Users/lattenero/Projects/ZCode/scripts/build-install.nu')
+let auto_bootstrap: Flag = ($install_src | str contains 'bootstrap')
+assert (not $auto_bootstrap) "build-install.nu must never auto-install Diff Ask: app reinstalls leave the user's plugin registry unchanged"
+
 let found: Findings = (findings $files)
 assert equal $found [] ($found | to json)
 

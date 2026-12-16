@@ -1,26 +1,21 @@
 #!/Users/lattenero/.local/bin/nu-nightly
-# FORK (damian-rafael-lattenero): ensure the Diff Ask plugin is installed.
+# FORK (damian-rafael-lattenero): opt-in installer of the KOTLIN Diff Ask plugin.
 #
-# The fork's Changes button, /diff and the plugin-grid card all resolve the
-# plugin at RUNTIME and degrade to stock behavior when it is missing, so
-# this step is optional — but the fork is meant to ship with Diff Ask, and
-# this script makes that a one-command setup on any machine.
+# App reinstall MUST NEVER call this: build-install.nu leaves the user's plugin
+# registry alone. This script exists only for an explicit plugin install from
+# the Kotlin repo's staged local marketplace.
 #
 # Source resolution:
-#   1. local dev checkout (default ~/Projects/zcode-diff-ask, override with
-#      ZCODE_DIFF_ASK_REPO) — instant iteration, dist/panel.html is committed
-#   2. GitHub repo damian-rafael-lattenero/zcode-diff-ask — no checkout needed
+#   1. local staged marketplace: ~/Projects/diff-ask-kotlin/build/local-marketplace
+#      (build it first with ./gradlew packagePlugin in that repo)
+#   2. ZCODE_DIFF_ASK_REPO overrides the path (even empty, matching the old contract)
 #
-# Both sources produce the SAME marketplace id (dev-zcode-diff-ask-5098ef5a,
-# from marketplace.json "name"), so the plugin id the fork hardcodes
-# (FORK_DIFF_ASK_PLUGIN_ID) stays stable regardless of source. `marketplace
-# add` re-binds an existing marketplace to the new source — re-running this
-# script just switches local↔GitHub.
+# The marketplace id is dev-zcode-diff-ask-5098ef5a (from marketplace.json
+# "name"), the same id the fork UI hardcodes. If the staged marketplace is
+# missing, this script refuses — it never falls back to the retired JS repo.
 #
 # Requires the fork app installed at /Applications/ZCode.app (uses its
-# bundled runtime). Run AFTER build-install.nu, BEFORE the first app launch.
-#
-# Migrated from bootstrap-diff-ask.sh on 2026-11-02.
+# bundled runtime). Standalone only; restart ZCode after installing.
 
 # aliases: strict
 
@@ -36,35 +31,20 @@ type RepoOverride = oneof<string, nothing>
 type LocalRepoPath = string
 type HomePath = path
 type Flag = bool
-type LabelText = string
-type MarketplaceSource = string
-type SourceRow = record<label: LabelText, source: MarketplaceSource>
 type ArgText = string
 
 const HELPER: HelperPath = "/Applications/ZCode.app/Contents/Frameworks/ZCode Helper.app/Contents/MacOS/ZCode Helper"
 const RUNTIME: RuntimePath = "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs"
 const MARKETPLACE_ID: MarketplaceId = "dev-zcode-diff-ask-5098ef5a"
 const PLUGIN_ID: PluginId = "diff-ask@dev-zcode-diff-ask-5098ef5a"
-const GITHUB_SLUG: MarketplaceSource = "damian-rafael-lattenero/zcode-diff-ask"
 
-# pure: the local checkout to try first — ZCODE_DIFF_ASK_REPO when it is set
-# (even empty, exactly as the old inline default behaved), else the owner's
-# conventional path under $HOME.
+# pure: the staged Kotlin marketplace to install — ZCODE_DIFF_ASK_REPO when it
+# is set (even empty, matching the old contract), else the Kotlin repo's stage.
 export def local-repo [override: RepoOverride, home: HomePath]: nothing -> LocalRepoPath {
     if $override == null {
-        $home | path join "Projects/zcode-diff-ask"
+        $home | path join "Projects/diff-ask-kotlin/build/local-marketplace"
     } else {
         $override
-    }
-}
-
-# pure: which marketplace source, and the sentence that says it. A local
-# checkout wins only when marketplace.json is there; the GitHub repo otherwise.
-export def source-row [localRepo: LocalRepoPath, hasManifest: Flag]: nothing -> SourceRow {
-    if $hasManifest {
-        {label: ('local checkout ' + $localRepo), source: $localRepo}
-    } else {
-        {label: ('GitHub (' + $GITHUB_SLUG + ')'), source: $GITHUB_SLUG}
     }
 }
 
@@ -77,7 +57,7 @@ def zc [helper: HelperPath, runtime: RuntimePath, ...args: ArgText]: nothing -> 
     }
 }
 
-# effect: installs the plugin through the app's own CLI
+# effect: installs the Kotlin plugin through the app's own CLI
 def main []: nothing -> nothing {
     if not (is-exec $HELPER) {
         fail "[diff-ask]" $"($HELPER) missing — install the fork first \(scripts/build-install.nu\)"
@@ -89,11 +69,13 @@ def main []: nothing -> nothing {
     let override: RepoOverride = $env.ZCODE_DIFF_ASK_REPO?
     let local_repo: LocalRepoPath = (local-repo $override $nu.home-dir)
     let hasManifest: Flag = (($local_repo | path join "marketplace.json") | path exists)
-    let row: SourceRow = (source-row $local_repo $hasManifest)
-    print $"[diff-ask] source: ($row.label)"
+    if not $hasManifest {
+        fail "[diff-ask]" $"Kotlin marketplace not staged at ($local_repo) — build it first: cd ~/Projects/diff-ask-kotlin && ./gradlew packagePlugin"
+    }
+    print $"[diff-ask] source: local Kotlin marketplace ($local_repo)"
 
     print $"[diff-ask] marketplace add \(creates or re-binds ($MARKETPLACE_ID))..."
-    zc $HELPER $RUNTIME marketplace add $row.source
+    zc $HELPER $RUNTIME marketplace add $local_repo
 
     print "[diff-ask] marketplace refresh..."
     zc $HELPER $RUNTIME marketplace update $MARKETPLACE_ID

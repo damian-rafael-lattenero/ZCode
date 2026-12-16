@@ -78,7 +78,6 @@ type RequirementText = string
 type AnchorKind = string
 type VersionText = string
 type ScriptPath = string
-type BootstrapPath = path
 type LaunchArg = string
 type LaunchArgs = list<LaunchArg>
 
@@ -347,15 +346,9 @@ def finalize-install [repo: RepoPath]: nothing -> nothing {
     }
     let version: VersionText = (app-version)
     print $"[fork] installed: ($version) at /Applications/ZCode.app"
-    # FORK CHANGE (damian): ship with Diff Ask — ensure its marketplace +
-    # install (runtime-resolved, optional: the fork degrades to stock git
-    # review without it).
-    print "[fork] ensuring the Diff Ask plugin..."
-    let bootstrap: BootstrapPath = ($repo | path join "scripts/bootstrap-diff-ask.nu")
-    let r: CommandResult = (do { ^$bootstrap } | complete)
-    if $r.exit_code != 0 {
-        print -e "[fork] WARN: Diff Ask bootstrap failed — install it manually (Plugins → Personal)"
-    }
+    # Diff Ask remains user-owned plugin state: an app reinstall never installs,
+    # refreshes or rebinds its marketplace (the retired installer pointed at
+    # the old JS checkout and kept restoring 0.27.2 after every reinstall).
     # The reopen is the SAME leg `fleet restart-zcode` and the phone use.
     if not (open-app) {
         fail "[fork]" "open -a ZCode failed — the new build is installed but not launched"

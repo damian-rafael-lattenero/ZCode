@@ -31,6 +31,7 @@ export function createMessagePortServiceConnection(
     managedWorktreeService?: boolean;
     // FORK CHANGE (writing-assist, 2026-12-16): base desktop connection exposes Sapling grammar check.
     writingAssistService?: boolean;
+    managedWorktreeInventoryService?: boolean;
   } = {},
 ): MessagePortServiceConnection {
   logMessagePortDebug("[messageport] creating protocol and client...");
@@ -71,6 +72,7 @@ export function connectViaMessagePort(
     managedWorktreeService?: boolean;
     // FORK CHANGE (writing-assist, 2026-12-16): base desktop connection exposes Sapling grammar check.
     writingAssistService?: boolean;
+    managedWorktreeInventoryService?: boolean;
   } = {},
 ): IServiceAccessor {
   return createMessagePortServiceConnection(port, options).services;

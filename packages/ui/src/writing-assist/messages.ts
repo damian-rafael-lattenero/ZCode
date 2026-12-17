@@ -153,4 +153,9 @@ export const WRITING_ASSIST_MESSAGES: Record<Locale, Record<string, string>> = {
   "ja-JP": jaJP,
   "ko-KR": koKR,
   "ru-RU": ruRU,
+  "es-ES": enUS,
+  "pt-BR": enUS,
+  "id-ID": enUS,
+  "hi-IN": enUS,
+  "tr-TR": enUS,
 };

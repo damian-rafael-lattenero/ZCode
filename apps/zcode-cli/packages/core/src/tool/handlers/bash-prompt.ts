@@ -27,7 +27,8 @@ export function createBashProviderDescription(input: {
     `- \`timeout\` is in milliseconds: default ${input.defaultTimeoutMs}, max ${input.maxTimeoutMs}; a foreground command still hands off to the background after ${ASSISTANT_BLOCKING_BUDGET_MS / 1000} seconds.`,
     `- A foreground command holds the turn for at most ${ASSISTANT_BLOCKING_BUDGET_MS / 1000} seconds; if it is still running, it moves to the background and you are notified. Continue other work or end the turn; never poll or block on its result.`,
     // 前台长 sleep 在 validateInput 被拒（bash-semantics.ts），描述与规则读同一个阈值常量。
-    `- \`run_in_background\` runs the command detached: it keeps running across turns and re-invokes you when it exits. No \`&\` needed. Foreground \`sleep\` of ${FOREGROUND_SLEEP_MIN_SECONDS} seconds or more is blocked; to wait on a condition, run an until-loop with \`run_in_background\`.`,
+    // main 与子代理没有 TaskOutput，等后台命令就是结束本轮、等完成通知；不要反复读输出文件轮询。
+    `- \`run_in_background\` runs the command detached: it keeps running across turns and re-invokes you when it exits. No \`&\` needed. You will be notified when it exits — do not poll its output file while waiting. Foreground \`sleep\` of ${FOREGROUND_SLEEP_MIN_SECONDS} seconds or more is blocked; to wait on a condition, run an until-loop with \`run_in_background\`.`,
     "",
     "# Git",
     "- Interactive flags (`-i`, e.g. `git rebase -i`, `git add -i`) are not supported in this environment.",

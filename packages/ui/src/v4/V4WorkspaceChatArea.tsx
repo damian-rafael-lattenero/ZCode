@@ -18,6 +18,7 @@ import type {
   OpenSelectionSideChatRequest,
   OpenScopedPlanDetailSideTabRequest,
   OpenScopedWorkflowArtifactSideTabRequest,
+  OpenScopedAttachmentPreviewSideTabRequest,
   OpenScopedWorkflowRunSideTabRequest,
   OpenScopedWorkflowActorSessionSideTabRequest,
   OpenScopedWorkflowRunDirectorySideTabRequest,
@@ -108,6 +109,8 @@ export interface V4WorkspaceChatAreaProps {
   onOpenPlanDetail?: (request: OpenScopedPlanDetailSideTabRequest) => void;
   onOpenWorkflowRun?: (request: OpenScopedWorkflowRunSideTabRequest) => void;
   onOpenWorkflowArtifact?: (request: OpenScopedWorkflowArtifactSideTabRequest) => void;
+  /** 附件预览 tab；只在有右侧面板的布局下发（docs/ui/chat-file-attachments.md）。 */
+  onOpenAttachmentPreview?: (request: OpenScopedAttachmentPreviewSideTabRequest) => void;
   onOpenWorkflowRunDirectory?: (request: OpenScopedWorkflowRunDirectorySideTabRequest) => void;
   onOpenWorkflowActorSession?: (request: OpenScopedWorkflowActorSessionSideTabRequest) => void;
   onOpenWorkflowWorkspace?: (request: OpenScopedWorkflowWorkspaceSideTabRequest) => void;
@@ -171,6 +174,7 @@ export function V4WorkspaceChatArea({
   onOpenPlanDetail,
   onOpenWorkflowRun,
   onOpenWorkflowArtifact,
+  onOpenAttachmentPreview,
   onOpenWorkflowRunDirectory,
   onOpenWorkflowActorSession,
   onOpenWorkflowWorkspace,
@@ -298,6 +302,7 @@ export function V4WorkspaceChatArea({
       onOpenPlanDetail,
       onOpenWorkflowRun,
       onOpenWorkflowArtifact,
+      onOpenAttachmentPreview,
       onOpenWorkflowRunDirectory,
       onOpenWorkflowActorSession,
       onOpenWorkflowWorkspace,
@@ -345,6 +350,7 @@ export function V4WorkspaceChatArea({
       onOpenPlanDetail,
       onOpenWorkflowRun,
       onOpenWorkflowArtifact,
+      onOpenAttachmentPreview,
       onOpenWorkflowRunDirectory,
       onOpenWorkflowActorSession,
       onOpenWorkflowWorkspace,

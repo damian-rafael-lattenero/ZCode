@@ -185,6 +185,7 @@ describe("RuntimeCommandQueue", () => {
       runtimeCommandQueue: createRuntimeCommandQueue(),
       // DT（2026-11-04）：drain 现在读 runtime task registry 判断 detached turn hold。
       runtimeTaskRegistry: new InMemoryRuntimeTaskRegistry(),
+      workChanged: new Set(),
     } as unknown as AgentRuntimeInternal;
 
     expect(

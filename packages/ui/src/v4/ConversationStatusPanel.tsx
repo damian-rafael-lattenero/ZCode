@@ -122,8 +122,12 @@ import { useOpenPluginUi } from "@/plugin-ui/index.js";
 import { documentViewerInstance } from "@/plugin-ui/contract.js";
 import { resolvePluginUiSurfaceTitle } from "@/plugin-ui/adapters/usePluginUiSurfaces.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
+import type { ConversationRowRenderContext } from "@/v4/conversationRowContext.js";
 
 export interface ConversationStatusPanelProps {
+  latestFileChanges?: ConversationSnapshot["latestFileChanges"];
+  fileChangesContext?: ConversationRowRenderContext;
+  worktreeRoot?: string;
   workspacePath: string;
   /** Git 操作所在目录；worktree 任务是会话 cwd，缺省为 workspacePath（docs/git/worktree.md §3.7）。 */
   gitCwd?: string;
@@ -158,6 +162,7 @@ export interface ConversationStatusPanelProps {
   endedSubagents?: SubagentProjectionState["ended"];
   completedActivityCount?: number | null;
   activitySummaryDismissed?: ConversationSnapshot["activitySummaryDismissed"];
+  activityAvatarDismissed?: ConversationSnapshot["activityAvatarDismissed"];
   rootSessionId?: string;
   parentSessionId?: string;
   /** 当前 pane 是否由手机 Web 远控壳承载。 */

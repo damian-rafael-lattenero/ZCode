@@ -1,7 +1,7 @@
 #!/Users/lattenero/.local/bin/nu-nightly
 # FORK (damian-rafael-lattenero): rebuild the fork and swap it into
 # /Applications.
-# Usage: scripts/build-install.nu [--keep-prev] [--yes] [--quit] [--when-quit] [--complete] [--zip <path>]
+# Usage: scripts/build-install.nu [--keep-prev] [--yes] [--quit] [--when-quit] [--complete] [--zip <path>] [--reinstall]
 #
 # Ritual (see FORK.md):
 #   1. bundle the desktop app from the CURRENT working tree (branch damian)
@@ -27,6 +27,10 @@
 #                  the moment the app quits, then reopens it and announces on
 #                  Telegram. Damian's whole gesture becomes ⌘Q.
 #   --zip <path>   install that zip instead of building (pair with --when-quit).
+#   --reinstall    no build: force-close ZCode and reinstall the LAST built
+#                  dist/mac-arm64 app — sign it and reopen. The fast repair
+#                  after an official update overwrote /Applications (fleet
+#                  zcode-fork calls this).
 #
 # The build is unsigned/ad-hoc on purpose: the Squirrel auto-updater only
 # applies Z.ai-signed payloads, so updates arrive EXCLUSIVELY via
@@ -165,6 +169,17 @@ def fast-product [repo: RepoPath]: nothing -> BuildProduct {
     let app: AppPath = ($apps | first)
     announce $"✅ Fork ZCode deploy — built \(($app | path basename)) \(fast\)"
     { kind: "app", path: $app }
+}
+
+# The last fast build product without building: --reinstall's input. The
+# build itself is NOT re-run, so a fast repair after an official update
+# only copies and signs the bundle that is already on disk.
+def last-built [repo: RepoPath]: nothing -> BuildProduct {
+    let apps: AppPaths = (glob ($repo | path join "packages/desktop/dist/mac-arm64/*.app"))
+    if ($apps | is-empty) {
+        fail "[fork]" "no built fork app at packages/desktop/dist/mac-arm64/*.app — run build-install.nu --quit (or fleet deploy-fork) to build one"
+    }
+    { kind: "app", path: ($apps | first) }
 }
 
 def build-bundle [repo: RepoPath, fast: Flag]: nothing -> BuildProduct {
@@ -455,6 +470,20 @@ export def fast-build [complete: Flag, when_quit: Flag]: nothing -> Flag {
     (not $complete) and (not $when_quit)
 }
 
+# THE --reinstall ARC: repair from the build already on disk. It shares the
+# --quit arc (force-close, swap, sign, reopen, verify) but skips every build
+# phase. The hub verb zcode-fork calls it after an official update replaced
+# /Applications/ZCode.app.
+def reinstall-last [repo: RepoPath, keep_prev: Flag]: nothing -> nothing {
+    let built: BuildProduct = (last-built $repo)
+    print $"[fork] reinstall: installing the last built app at ($built.path) without rebuilding"
+    if not (quit-zcode) {
+        handle-unclosable $repo $built $keep_prev
+        return
+    }
+    install-built $repo $built $keep_prev
+}
+
 def main [
     --keep-prev        # keep the previous build at /Applications/ZCode.prev.app
     --yes              # unattended: no smoke window and no prompt
@@ -462,12 +491,20 @@ def main [
     --when-quit        # arm a launchd waiter that swaps when the app quits
     --complete         # the COMPLETE build: full prepare + dmg/zip (default is fast: app dir only)
     --zip: SourceZip   # install this zip instead of building (pair with --when-quit)
+    --reinstall        # no build: reinstall the last built dist app and reopen
 ]: nothing -> nothing {
     let repo: RepoPath = ($env.FILE_PWD | path dirname)
     cd $repo
 
     if (not ($zip | is-empty)) and (not (($zip | path type) == "file")) {
         fail "[fork]" $"zip does not exist: ($zip)"
+    }
+    if $reinstall and not ($zip | is-empty) {
+        fail "[fork]" "--reinstall and --zip are alternatives — pass one"
+    }
+    if $reinstall {
+        reinstall-last $repo $keep_prev
+        return
     }
 
     # The waiter installs a ZIP; --when-quit keeps the full artifact even when

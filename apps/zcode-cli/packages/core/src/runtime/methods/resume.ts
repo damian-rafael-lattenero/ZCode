@@ -38,7 +38,6 @@ import {
 } from "./workspace-checkpoint-persistence.js";
 import { mainTurnCacheHitAggregateFromMessages } from "./turn-model-step-usage.js";
 import { loadPromptSnapshot } from "../helpers/prompt-snapshot.js";
-import { stageSessionStartContext } from "./hooks.js";
 import { collectPreviousRuntimeAgentInterruptions } from "./background-notifications.js";
 import { isSubagentDispatchToolName } from "../../tool/compat.js";
 import { createTotalTokensBudgetState } from "../helpers/total-tokens-budget.js";
@@ -311,13 +310,16 @@ export async function resumeFromStore(
     traceContext,
   );
   await this.appendEvent(resumedEvent, traceContext);
-  const sessionStartHookResult = await this.runSessionStartHooks(
+  // The resume snapshot does not depend on SessionStart context (committed before the next turn
+  // persists): start the hook now and let the first turn await and stage it in commitPendingSessionStartContext,
+  // so a cold open is not blocked by hooks.
+  const sessionStartHookPromise = this.runSessionStartHooks(
     sessionStartSourceForResume(activeMessages),
     traceContext,
     options?.abortSignal,
   );
-  // 只打开会话不写库，否则每次打开都多一行；结果等下一轮会话写库后再提交。
-  stageSessionStartContext(this, sessionStartHookResult.additionalContexts);
+  this.pendingResumeSessionStartHook = sessionStartHookPromise;
+  void sessionStartHookPromise.catch(() => undefined);
 
   if (messages.length > 0 && activeMessages.length === 0) {
     this.logger?.warn("Session resume produced zero active messages", {

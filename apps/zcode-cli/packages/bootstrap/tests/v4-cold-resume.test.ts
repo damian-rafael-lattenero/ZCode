@@ -3486,7 +3486,7 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
     }
   });
 
-  it("fresh server 的 legacy session/resume 不向 runtime 注入 V4 持久物化", async () => {
+  it("fresh server legacy session/resume reuses activation messages in the runtime resume", async () => {
     const dbPath = join(tempRoot, "sessions.db");
     await seedPersistedSession(dbPath);
     const probe: ColdFakeAppProbe = {
@@ -3508,7 +3508,7 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
       expect(probe).toMatchObject({
         readTodosCalls: 1,
         resumeCalls: 1,
-        resumePersistedMessagesProvided: [false],
+        resumePersistedMessagesProvided: [true],
       });
       expect(legacy.session.sessionId).toBe(SESSION_ID);
       expect(legacy.runtime.contextUsage).toMatchObject({

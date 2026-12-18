@@ -50,6 +50,8 @@ export interface ZCodeSessionResumeParams extends ZCodeTaskTarget {
   model?: ModelSelection;
   thoughtLevel?: string;
   mcpServers?: ZCodeAgentMcpServer[];
+  /** On-demand snapshot: return only the latest `messageLimit` messages; absent returns the complete legacy snapshot. */
+  messageLimit?: number;
   /**
    * 默认广播 resume 得到的历史快照，并让 shadow 订阅请求初始 snapshot。
    * 续聊发送前的 runtime 预恢复会关闭它，避免旧终态快照覆盖本地已开始的新输入运行态。

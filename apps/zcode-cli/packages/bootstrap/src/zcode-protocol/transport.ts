@@ -32,6 +32,9 @@ const SESSION_LIFECYCLE_CONCURRENT_METHODS = new Set<string>([
   // V4 的 admission/恢复已有 session owner；全连接串行会让 A 的初始化堵住 B 的停止与订阅。
   V4_METHODS.command,
   V4_METHODS.conversationSubscribe,
+  V4_METHODS.conversationRowsRange,
+  V4_METHODS.conversationPlans,
+  V4_METHODS.conversationFileChanges,
   V4_METHODS.commandsQuery,
   zcodeProtocolMethods.sessionLifecycleGetState,
   zcodeProtocolMethods.sessionLifecycleEnsureReady,
@@ -45,6 +48,9 @@ const PLUGIN_READ_IMMEDIATE_METHODS = new Set<string>([
   zcodeProtocolMethods.pluginsDescribe,
   zcodeProtocolMethods.pluginsList,
   zcodeProtocolMethods.pluginsOverview,
+  // The panel surface list is a read-only plugin projection; queueing it behind cold resume
+  // or ordinary requests delays opening Diff Ask.
+  zcodeProtocolMethods.pluginsListUiSurfaces,
   // 扩展 settings.get 的只读查询；排在安装之后会让扩展激活等待整个安装。
   zcodeProtocolMethods.pluginsReadUserOptions,
   // `@` 面板候选项按键触发、只读；排队会让候选项落后于输入。

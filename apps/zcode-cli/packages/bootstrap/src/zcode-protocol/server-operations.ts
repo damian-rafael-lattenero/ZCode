@@ -1633,8 +1633,13 @@ export async function activateSessionRuntime(
 
 export async function resumeSession(context: ZCodeProtocolAgentServerContext, rawParams: unknown) {
   const params = parseParams(zcodeSessionResumeParamsSchema, rawParams);
-  const activated = await activateSessionForResume(context, params);
-  return await snapshot(context, activated.record, activated.knownSession);
+  const activated = await activateSessionForResume(context, params, {
+    reusePersistedMessages: true,
+  });
+  return await snapshot(context, activated.record, activated.knownSession, {
+    ...(params.messageLimit !== undefined ? { messageLimit: params.messageLimit } : {}),
+    ...(activated.persistedMessages ? { persistedMessages: activated.persistedMessages } : {}),
+  });
 }
 
 async function repairLegacyRemoteSessionWorkspaceForResume(
@@ -4307,6 +4312,7 @@ async function snapshot(
     contentProfile?: "full" | "index";
     messageLimit?: number;
     modelAvailability?: "all" | "current";
+    persistedMessages?: MessageWithParts[];
   } = {},
 ) {
   return (await snapshotWithDiagnostics(context, record, knownSession, options)).snapshot;
@@ -4320,6 +4326,7 @@ async function snapshotWithDiagnostics(
     contentProfile?: "full" | "index";
     messageLimit?: number;
     modelAvailability?: "all" | "current";
+    persistedMessages?: MessageWithParts[];
   } = {},
 ): Promise<SnapshotWithDiagnostics> {
   const snapshotStartedAt = Date.now();
@@ -4358,8 +4365,9 @@ async function snapshotWithDiagnostics(
     measureSnapshotPhase("eventSeq", () =>
       getProtocolEventSeq(context, record, record.deliveryKind),
     ),
-    measureSnapshotPhase("persistedMessages", () =>
-      readSessionMessages(context, record, options.contentProfile),
+    measureSnapshotPhase("persistedMessages", async () =>
+      options.persistedMessages ??
+      (await readSessionMessages(context, record, options.contentProfile)),
     ),
     knownSession === undefined
       ? measureSnapshotPhase("persistedSession", () =>
@@ -4385,7 +4393,8 @@ async function snapshotWithDiagnostics(
     fallbackCreatedAt: record.createdAt,
     fallbackUpdatedAt: record.updatedAt,
     lastError: record.restoreWarning,
-    messages: limitMessages(messages, options.messageLimit),
+    messageLimit: options.messageLimit,
+    messages,
     modelAvailability: options.modelAvailability,
     persistedContextUsageBreakdownEvents,
     persistedGoalVerificationEvents,

@@ -127,6 +127,10 @@ export interface ZCodeTaskIndexSyncer {
        * 触发全局 membership 重拉和列表整刷。
        */
       broadcastReason: ZCodeWorkspaceTaskListChanged["reason"] | null;
+      /** A bounded snapshot returns only trailing messages; keep existing searchable_text instead of overwriting the full-text search index. */
+      preserveSearchableText?: boolean;
+      /** When a bounded snapshot carries no message model, keep the indexed model instead of a fallback. */
+      preserveMissingModel?: boolean;
     },
   ): Promise<ZCodeTaskMeta>;
   /**
@@ -1732,6 +1736,8 @@ export function createZCodeTaskIndexSyncer(
       thoughtLevelOverride?: string;
       unreadSignal?: ZCodeWorkspaceTaskListChanged["unreadSignal"];
       broadcastReason: ZCodeWorkspaceTaskListChanged["reason"] | null;
+      preserveSearchableText?: boolean;
+      preserveMissingModel?: boolean;
     },
   ): Promise<ZCodeTaskMeta> {
     if (isAuxiliarySessionKind(snapshot.session.sessionKind))
@@ -1752,13 +1758,22 @@ export function createZCodeTaskIndexSyncer(
       });
     }
     const presentation = buildPresentationFromSnapshot(snapshot, options);
+    if (
+      options.preserveMissingModel &&
+      !options.modelOverride?.trim() &&
+      !snapshot.messages.some((message) => message.info.model !== undefined)
+    ) {
+      delete presentation.model;
+    }
     // Bugfix: 同时把 snapshot.messages 里可见的聊天正文索引下去，
     // 让 TaskSearchDialog 正文搜索能命中；旧 sqlite 行下次到这里时自然回填。
-    const searchableText = buildSearchableTextFromSnapshot(snapshot);
+    const searchableText = options.preserveSearchableText
+      ? undefined
+      : buildSearchableTextFromSnapshot(snapshot);
     const persisted = await taskIndexRepo.updateTaskPresentation({
       ...target,
       presentation,
-      searchableText,
+      ...(searchableText !== undefined ? { searchableText } : {}),
     });
     // 延迟持久化的草稿没有 CLI 行；只返回本次调用的展示值，不制造索引事实。
     if (!persisted)

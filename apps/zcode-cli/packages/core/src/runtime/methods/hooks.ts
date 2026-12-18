@@ -146,6 +146,12 @@ export async function commitPendingSessionStartContext(
   runtime: AgentRuntimeInternal,
   traceContext: TraceContext,
 ): Promise<void> {
+  const pendingResumeHook = runtime.pendingResumeSessionStartHook;
+  if (pendingResumeHook) {
+    runtime.pendingResumeSessionStartHook = undefined;
+    const result = await pendingResumeHook;
+    stageSessionStartContext(runtime, result.additionalContexts);
+  }
   const entry = pendingSessionStartContexts.get(runtime);
   if (!entry) return;
   const duplicate =
@@ -199,6 +205,7 @@ export async function runCompactSessionStartHooks(
 
 /** compaction 提交成功、compact 有结果时调用：还没提交的 startup / resume 结果被这次结果替换。 */
 export function discardPendingSessionStartContext(runtime: AgentRuntimeInternal): void {
+  runtime.pendingResumeSessionStartHook = undefined;
   pendingSessionStartContexts.delete(runtime);
 }
 

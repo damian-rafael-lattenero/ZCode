@@ -64,6 +64,7 @@ export async function buildSessionSnapshot(input: {
   fallbackCreatedAt?: number;
   fallbackUpdatedAt?: number;
   lastError?: SessionProjection["lastError"];
+  messageLimit?: number;
   messages: MessageWithParts[];
   modelAvailability?: "all" | "current";
   persistedGoalVerificationEvents?: SessionEvent[];
@@ -97,7 +98,13 @@ export async function buildSessionSnapshot(input: {
     input.session,
     input.messages,
   );
-  const messages = await mapSnapshotMessages(input.app, input.messages);
+  // All derived snapshot fields (context usage, goal stats, todo groups, title fallback)
+  // still see the full history; messageLimit only trims the mapped protocol messages.
+  const snapshotMessages =
+    input.messageLimit && input.messageLimit > 0
+      ? input.messages.slice(-input.messageLimit)
+      : input.messages;
+  const messages = await mapSnapshotMessages(input.app, snapshotMessages);
   return {
     messages,
     projection: mapSessionProjection(projection),

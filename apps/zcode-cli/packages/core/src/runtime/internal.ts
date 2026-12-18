@@ -251,6 +251,8 @@ export interface AgentRuntimeInternal
   pendingModelChangeTimeline?: PendingModelChangeTimeline;
   pendingWorktreeCreation?: import("@zcode/contracts").WorktreeCreationFact;
   sessionStartHookRan: boolean;
+  /** Resume started SessionStart hooks; first turn awaits and stages them before committing context. */
+  pendingResumeSessionStartHook?: Promise<import("./deps.js").HookRunResult>;
   sessionTitleGenerationAttempted: boolean;
   agentTelemetry: RuntimeTelemetryFacade;
 }

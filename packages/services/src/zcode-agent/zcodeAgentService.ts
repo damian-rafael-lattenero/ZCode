@@ -512,7 +512,8 @@ type SessionResumeCompatField =
   | "toolDenylist"
   | "offPeakToolEnabled"
   | "dynamicWorkflowEnabled"
-  | "dynamicWorkflowMode";
+  | "dynamicWorkflowMode"
+  | "messageLimit";
 type SessionSendCompatField =
   | "browserAmbientContext"
   | "automationId"
@@ -547,6 +548,8 @@ const SESSION_RESUME_OPTIONAL_COMPAT_FIELDS = new Set<SessionResumeCompatField>(
   "offPeakToolEnabled",
   "dynamicWorkflowEnabled",
   "dynamicWorkflowMode",
+  // On-demand snapshot trimming; older app-servers downgrade to the complete legacy snapshot on compat retry.
+  "messageLimit",
 ]);
 const SESSION_SEND_OPTIONAL_COMPAT_FIELDS = new Set<SessionSendCompatField>([
   "browserAmbientContext",
@@ -903,6 +906,10 @@ function buildSessionResumeParams(
       ? { dynamicWorkflowEnabled: true }
       : {}),
     ...buildDynamicWorkflowModeField(params, omittedFields),
+    // On-demand task snapshot: compat retry omits messageLimit when an older app-server rejects it.
+    ...(params.messageLimit !== undefined && !omittedFields.has("messageLimit")
+      ? { messageLimit: params.messageLimit }
+      : {}),
   };
 }
 

@@ -96,6 +96,7 @@ export async function readDesktopContinuousSessionRestoreSnapshot(params: {
       // 同时带 task-local thoughtLevel，避免 draft/workspace 默认思考强度污染同模型 active task。
       ...(params.model ? { model: params.model } : {}),
       ...(params.thoughtLevel ? { thoughtLevel: params.thoughtLevel } : {}),
+      ...(typeof params.messageLimit === "number" ? { messageLimit: params.messageLimit } : {}),
     });
     logger.info("[zcodeSessionRestore] desktop resumeSession 完成", {
       durationMs: Date.now() - resumeStartedAt,
@@ -216,6 +217,7 @@ export async function readWebRemoteReplayableSessionConfigOptions(params: {
         sessionId: params.sessionId,
         model: params.model,
         ...(params.thoughtLevel ? { thoughtLevel: params.thoughtLevel } : {}),
+        messageLimit: 1,
       });
       logger.info("[zcodeSessionRestore] replayable task 配置读取前 resumeSession 完成", {
         durationMs: Date.now() - resumeStartedAt,

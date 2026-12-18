@@ -215,6 +215,7 @@ interface TaskTargetWithMcpServers extends TaskTarget {
   thoughtLevel?: string;
   mcpServers?: ZCodeAgentMcpServer[];
   toolDenylist?: string[];
+  messageLimit?: number;
 }
 
 type WorkspaceEventInput = string | ZCodeWorkspaceEventSubscriptionParams;
@@ -1260,6 +1261,10 @@ export function createZCodeTaskServiceAdapter(
       ...(thoughtLevel ? { thoughtLevel } : {}),
       ...(mcpServers ? { mcpServers } : {}),
       ...(params.toolDenylist ? { toolDenylist: params.toolDenylist } : {}),
+      // The task first screen needs only the trailing N messages; forward the cap so cold resume does not build and transport the full 11k snapshot.
+      ...(params.messageLimit !== undefined && params.messageLimit > 0
+        ? { messageLimit: params.messageLimit }
+        : {}),
     });
   }
 
@@ -1598,11 +1603,15 @@ export function createZCodeTaskServiceAdapter(
   async function syncTaskIndexSnapshot(
     snapshot: ZCodeSessionStateSnapshot,
     broadcastReason: ZCodeWorkspaceTaskListChanged["reason"] | null = "task_status_changed",
+    preserveBoundedSnapshot = false,
   ): Promise<ZCodeTaskMeta> {
     if (isAuxiliarySessionKind(snapshot.session.sessionKind)) return snapshotToMeta(snapshot);
     return rememberIndexedTaskMeta(
       await taskIndexSyncer.syncSnapshotAndBroadcast(snapshot, {
         broadcastReason,
+        ...(preserveBoundedSnapshot
+          ? { preserveSearchableText: true, preserveMissingModel: true }
+          : {}),
       }),
     );
   }
@@ -2776,6 +2785,8 @@ export function createZCodeTaskServiceAdapter(
         thoughtLevel,
         mcpServers: params.mcpServers,
         additionalDirectories: params.additionalDirectories,
+        // Resuming a task only backfills meta/config/index; no need to build a complete history snapshot for the UI.
+        messageLimit: 1,
       });
       if (restored.kind === "legacy") {
         const meta = await updateIndexedPresentation({
@@ -2790,7 +2801,7 @@ export function createZCodeTaskServiceAdapter(
       }
       const snapshot = restored.snapshot;
       emitWorkspaceConfig(params, snapshot.settings);
-      const snapshotMeta = await syncTaskIndexSnapshot(snapshot);
+      const snapshotMeta = await syncTaskIndexSnapshot(snapshot, "task_status_changed", true);
       const meta =
         params.automationId || params.offPeakTaskId
           ? await updateIndexedPresentation({
@@ -2904,6 +2915,9 @@ export function createZCodeTaskServiceAdapter(
         // 避免冷恢复用 workspace/draft 默认配置污染 context window 与思考强度。
         model,
         thoughtLevel,
+        ...(params.messageLimit !== undefined && params.messageLimit > 0
+          ? { messageLimit: params.messageLimit }
+          : {}),
       });
       const resumeDurationMs = Date.now() - resumeStartedAt;
       if (restored.kind === "legacy") {
@@ -2938,8 +2952,15 @@ export function createZCodeTaskServiceAdapter(
       );
       const projectionDurationMs = Date.now() - projectionStartedAt;
       // 恢复先从 CLI 对账事实，再补模型/思考深度/正文；快照不再推导持久状态。
+      // A snapshot bounded by messageLimit contains only trailing messages; never overwrite the full task search index with a partial body.
       const indexStartedAt = Date.now();
-      const indexedMeta = await syncTaskIndexSnapshot(snapshot);
+      const preserveSearchableText =
+        params.messageLimit !== undefined && params.messageLimit > 0;
+      const indexedMeta = await syncTaskIndexSnapshot(
+        snapshot,
+        "task_status_changed",
+        preserveSearchableText,
+      );
       const indexDurationMs = Date.now() - indexStartedAt;
       logger.info(undefined, "[zcode-task-service] 历史快照读取完成", {
         clientMode: params.clientMode ?? "unknown",
@@ -3018,7 +3039,7 @@ export function createZCodeTaskServiceAdapter(
     },
 
     async getTaskConfigOptions(params): Promise<ZCodeConfigOption[]> {
-      const snapshot = await resumeSnapshot(getTaskTarget(params.taskId));
+      const snapshot = await resumeSnapshot({ ...getTaskTarget(params.taskId), messageLimit: 1 });
       return settingsToConfigOptions(snapshot.settings);
     },
 
@@ -3028,6 +3049,7 @@ export function createZCodeTaskServiceAdapter(
         workspacePath: target.workspacePath,
         workspaceIdentity: target.workspaceIdentity,
         sessionId: params.taskId,
+        messageLimit: 1,
       });
       return snapshot.settings.model.current ?? null;
     },

@@ -88,6 +88,12 @@ git push origin damian
 git tag damian-v<version>-<yyyymmdd> && git push origin --tags
 ```
 
+After an official update replaces `/Applications/ZCode.app` with the official
+build, `fleet zcode-fork` repairs it: it runs `scripts/build-install.nu
+--reinstall` from the last `packages/desktop/dist/mac-arm64/ZCode.app` build
+(no rebuild), closes the running official app, signs the fork, reopens it and
+verifies a live process from `/Applications/ZCode.app`.
+
 All of the fork's own script surface is typed Nushell (`.nu`) since
 2026-11-02: the shebang pins `~/.local/bin/nu-nightly`, and
 `nu-check --debug <file>` is the parse gate. The upstream scripts under

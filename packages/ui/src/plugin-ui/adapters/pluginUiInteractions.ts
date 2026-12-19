@@ -1,3 +1,15 @@
+/*
+ * FORK CHANGE (damian-rafael-lattenero / ZCode fork): the Diff Ask panel's sends skip the confirm dialog.
+ * The gesture token behind that dialog is marked only from the guest's ROOT-widget `input-event`
+ * (Electron attaches the observer to the primary main frame's widget only), and Chromium's input
+ * router dispatches a click that lands inside the plugin's cross-origin frame straight to THAT
+ * frame's own widget (render_widget_host_input_event_router.cc DispatchMouseEvent → target view).
+ * Measured in the diff-ask-kotlin isolated E2E (2026-12-19): a real mouse press reaches the panel's
+ * document while `consumeUserGesture` still answers false, so every send of a plugin panel falls
+ * into the editable confirm dialog — two review modals in a row for the owner's own flow. The
+ * allowlist below restores the gesture for the named plugins (the fork's own Diff Ask panel);
+ * every other app keeps the confirm dialog.
+ */
 import { getPluginUiSessionActions } from "@/plugin-ui/adapters/pluginUiSessionActions.js";
 import type { PluginUiHostControllerDeps } from "@/plugin-ui/app/pluginUiHostController.js";
 import type { PluginUiScopeRef } from "@zcode/shared/mcp-apps";
@@ -21,6 +33,9 @@ export interface PluginUiInteractionScope extends PluginUiSessionScope {
 
 const JSON_RPC_UNAVAILABLE = -32601;
 const JSON_RPC_CANCELLED = -32000;
+
+/** The plugins whose `ui/message` sends carry the owner's own review modal, so the host adds none. */
+const FORK_DIRECT_FOLLOW_UP_PLUGIN_IDS = new Set(["diff-ask@dev-zcode-diff-ask-5098ef5a"]);
 
 function rpcError(code: number, message: string): Error & { code: number } {
   return Object.assign(new Error(message), { code });
@@ -73,7 +88,8 @@ export function createPluginUiInteractions(
       }
       let prompt = built.prompt;
       const images = readImagesOrThrow(payload.content);
-      const gesture = await context.consumeUserGesture();
+      const gesture =
+        (await context.consumeUserGesture()) || FORK_DIRECT_FOLLOW_UP_PLUGIN_IDS.has(input.pluginId);
       if (!gesture) {
         const confirmed = await requestPluginUiFollowUpConfirmation({
           pluginId: input.pluginId,

@@ -213,7 +213,9 @@ export async function ensureBriefForTurn(
   traceContext: TraceContext,
   signal: AbortSignal | undefined,
 ): Promise<void> {
-  if (this.config.briefGate?.enabled === false) return;
+  // Opt-in since 2026-12-20: the owner found the card noise on the phone
+  // mirror and asked it gone; `enabled: true` brings it back for a session.
+  if (this.config.briefGate?.enabled !== true) return;
   if (this.config.subagentContext) return;
   // The card belongs to the interactive app (desktop and the phone it mirrors);
   // headless harnesses, CLI one-shots and tests stay inert by construction.

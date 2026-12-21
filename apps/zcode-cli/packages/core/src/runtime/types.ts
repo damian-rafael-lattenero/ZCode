@@ -283,9 +283,8 @@ export interface AgentRuntimeConfig {
   /**
    * [fork] U5 — the Brief gate: before a regular turn's first model step the
    * runtime drafts the Brief of the request and asks the owner to confirm or
-   * correct it. Opt-in since 2026-12-20 (the mirror made the card noise);
-   * `enabled: true` turns the card on for a session, `timeoutMs` overrides
-   * the two-minute expiry.
+   * correct it. Enabled by default; `enabled: false` turns the card off for a
+   * session, `timeoutMs` overrides the two-minute expiry.
    */
   briefGate?: { enabled?: boolean; timeoutMs?: number };
   /**
